@@ -16,12 +16,17 @@ module "kaidoki" {
     visibility  = "public"
   }
 
+  # kaidoki の Access アプリケーションが参照する共有ポリシー（access.tf）
+  environment_variables = {
+    ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id
+  }
+
   # kaidoki の CI（Terraform と wrangler deploy）で使う
   cloudflare_token_permissions = {
     account = [
-      "Access: Apps and Policies Write", # Access アプリケーション
-      "Workers Scripts Write",           # wrangler deploy、独自ドメインの割り当て
-      "Workers R2 Storage Write",        # アプリ用バケット kaidoki-data の作成と読み出し（decisions 10）
+      "Access: Apps Write",       # Access アプリケーション（ポリシーは書き換えられない。共有ポリシーを守るため）
+      "Workers Scripts Write",    # wrangler deploy、独自ドメインの割り当て
+      "Workers R2 Storage Write", # アプリ用バケット kaidoki-data の作成と読み出し（decisions 10）
     ]
     zones = {
       "rikiyaota.kyoto" = [

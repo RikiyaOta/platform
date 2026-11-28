@@ -127,6 +127,15 @@ resource "github_actions_environment_variable" "cloudflare_account_id" {
   value         = var.cloudflare_account_id
 }
 
+resource "github_actions_environment_variable" "extra" {
+  for_each = local.manage_repository ? var.environment_variables : {}
+
+  repository    = github_repository.this[0].name
+  environment   = github_repository_environment.ci[0].environment
+  variable_name = each.key
+  value         = each.value
+}
+
 # tfstate 用の R2 キー（S3 互換の認証情報）
 resource "github_actions_environment_secret" "tfstate_access_key_id" {
   count = local.manage_repository ? 1 : 0

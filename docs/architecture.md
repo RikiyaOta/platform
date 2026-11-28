@@ -44,6 +44,10 @@ platform アカウントは Terraform で管理しない。中身は手動で作
 
 Cloudflare Access は、ログイン方法（IdP）、チームドメイン、使い回すポリシー（例: 「家族だけ許可」）を platform に置く。Access アプリケーション（どのホスト名を守るか）とアプリ専用のポリシーは各プロジェクトに置く。
 
+- 共有のポリシーは `access.tf` に置く。今あるのは「オーナーのみ」（`cloudflare_zero_trust_access_policy.owner`）。許可するメールアドレスはリポジトリの Secret `ACCESS_OWNER_EMAIL` から渡す（[secrets](secrets.md#個人情報を含む変数)）
+- プロジェクトには、ポリシーの ID を `environment_variables` で Environment の Variable として渡す（例: `ACCESS_OWNER_POLICY_ID`）。プロジェクトの Access アプリケーションは、その ID を `policies` に書いて参照する
+- Access アプリケーションを作るプロジェクトには、`Access: Apps Write` だけを渡す。`Access: Apps and Policies Write` や `Access: Policies Write` を渡すと、共有のポリシー（許可するメールアドレス）を書き換えられてしまう。アプリケーションの作成・更新は `Access: Apps Write` だけでできる（API リファレンスの Accepted Permissions）
+
 ## プロジェクト1つあたりに platform が作るもの
 
 プロジェクトは `modules/project` モジュールを1つ追加することで作る想定。
