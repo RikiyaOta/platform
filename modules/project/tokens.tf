@@ -4,10 +4,14 @@
 locals {
   manage_project_token = local.manage_repository && var.cloudflare_token_permissions != null
 
-  # 権限グループの名前 => ID。同じ名前が複数あれば one() がエラーにする（取り違えを防ぐ）
-  permission_group_ids = local.manage_repository ? {
-    for g in data.cloudflare_account_api_token_permission_groups_list.all[0].result : g.name => g.id...
-  } : {}
+  # 権限グループの名前 => ID を、範囲（scope）ごとに作る。
+  # 同じ名前でも範囲が違う権限グループがあるので、名前だけでは引けない。
+  # 同じ範囲に同じ名前が複数あれば one() がエラーにする（取り違えを防ぐ）
+  permission_groups = local.manage_repository ? data.cloudflare_account_api_token_permission_groups_list.all[0].result : []
+  permission_group_ids = {
+    for scope in ["com.cloudflare.api.account", "com.cloudflare.api.account.zone", "com.cloudflare.edge.r2.bucket"] :
+    scope => { for g in local.permission_groups : g.name => g.id... if contains(g.scopes, scope) }
+  }
 
   account_resource = "com.cloudflare.api.account.${var.cloudflare_account_id}"
 
@@ -50,7 +54,7 @@ resource "cloudflare_account_token" "tfstate" {
   policies = [{
     effect = "allow"
     permission_groups = [{
-      id = one(local.permission_group_ids["Workers R2 Storage Bucket Item Write"])
+      id = one(local.permission_group_ids["com.cloudflare.edge.r2.bucket"]["Workers R2 Storage Bucket Item Write"])
     }]
     resources = jsonencode({
       (local.tfstate_bucket_resource) = "*"
@@ -73,7 +77,7 @@ resource "cloudflare_account_token" "project" {
     length(local.token_account_permissions) == 0 ? [] : [{
       effect = "allow"
       permission_groups = [
-        for p in local.token_account_permissions : { id = one(local.permission_group_ids[p]) }
+        for p in local.token_account_permissions : { id = one(local.permission_group_ids["com.cloudflare.api.account"][p]) }
       ]
       resources = jsonencode({
         (local.account_resource) = "*"
@@ -82,7 +86,7 @@ resource "cloudflare_account_token" "project" {
     [for zone, perms in local.token_zone_permissions : {
       effect = "allow"
       permission_groups = [
-        for p in perms : { id = one(local.permission_group_ids[p]) }
+        for p in perms : { id = one(local.permission_group_ids["com.cloudflare.api.account.zone"][p]) }
       ]
       resources = jsonencode({
         "com.cloudflare.api.account.zone.${data.cloudflare_zone.token[zone].zone_id}" = "*"
