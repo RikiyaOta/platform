@@ -16,6 +16,11 @@ module "kaidoki" {
     visibility  = "public"
   }
 
+  # kaidoki の Access アプリケーションが参照する共有ポリシー（access.tf）
+  environment_variables = {
+    ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id
+  }
+
   # kaidoki の CI（Terraform と wrangler deploy）で使う
   cloudflare_token_permissions = {
     account = [

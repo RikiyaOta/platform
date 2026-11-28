@@ -53,6 +53,12 @@ variable "cloudflare_token_permissions" {
   default = null
 }
 
+variable "environment_variables" {
+  description = "プロジェクトの Environment に書き込む、秘密でない値（名前 => 値）。共有の Access ポリシーの ID などを渡す"
+  type        = map(string)
+  default     = {}
+}
+
 variable "token_rotation" {
   description = "プロジェクト用トークン（Cloudflare のトークンと tfstate 用の R2 キー）の世代。値を変えると両方を作り直す。トークンは無期限なので、漏れた疑いがあるときに上げる"
   type        = number
