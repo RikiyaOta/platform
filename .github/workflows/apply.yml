@@ -65,5 +65,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
           TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          TF_VAR_access_allowed_emails: ${{ secrets.TF_VAR_access_allowed_emails }}
+          TF_VAR_access_owner_email: ${{ secrets.ACCESS_OWNER_EMAIL }}
         run: terraform apply -auto-approve -input=false -no-color

@@ -99,7 +99,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GH_READ_TOKEN }}
           TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          TF_VAR_access_allowed_emails: ${{ secrets.TF_VAR_access_allowed_emails }}
+          TF_VAR_access_owner_email: ${{ secrets.ACCESS_OWNER_EMAIL }}
         run: |
           set +e
           terraform plan -lock=false -input=false -no-color 2>&1 | tee "${RUNNER_TEMP}/plan.txt"
@@ -107,13 +107,16 @@ jobs:
           echo "code=${code}" >> "${GITHUB_OUTPUT}"
           exit 0
 
-      # コメント用の結果をまとめる。コメントの上限（65536 文字）に収まるよう、末尾だけを残す
+      # コメント用の結果をまとめる。コメントの上限（65536 文字）に収まるよう、末尾だけを残す。
+      # Secret の値を含むジョブの出力は GitHub が次のジョブに渡さない（コメントが空になる）ので、
+      # オーナーのメールアドレスは先に伏せる
       - name: 結果をまとめる
         id: result
         if: always()
         env:
           HAS_TF: ${{ steps.files.outputs.has_tf }}
           PLAN_CODE: ${{ steps.plan.outputs.code }}
+          OWNER_EMAIL: ${{ secrets.ACCESS_OWNER_EMAIL }}
         run: |
           if [ "${HAS_TF}" = "false" ]; then
             status="skipped"
@@ -125,6 +128,10 @@ jobs:
           echo "status=${status}" >> "${GITHUB_OUTPUT}"
 
           plan_file="${RUNNER_TEMP}/plan.txt"
+          if [ -f "${plan_file}" ] && [ -n "${OWNER_EMAIL}" ]; then
+            plan_text="$(cat "${plan_file}")"
+            printf '%s\n' "${plan_text//"${OWNER_EMAIL}"/(redacted)}" > "${plan_file}"
+          fi
           if [ -f "${plan_file}" ]; then
             delimiter="EOF_$(openssl rand -hex 16)"
             {

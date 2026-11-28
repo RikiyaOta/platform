@@ -51,13 +51,17 @@ plan 用を読み取り専用に分けておけば、万一 PR のコードが�
 
 ### 個人情報を含む変数
 
-Access ポリシーで許可するメールアドレスなどは、コードに書かずに両方の Environment の Secret から渡す。
+Access ポリシーで許可するメールアドレスなどは、コードに書かずに **リポジトリの Secrets** から渡す。
 
-| Secret 名 | 中身 |
-| --- | --- |
-| `TF_VAR_access_allowed_emails` | Access で許可するメールアドレスのリスト（JSON 形式） |
+| Secret 名 | 中身 | Terraform の変数 |
+| --- | --- | --- |
+| `ACCESS_OWNER_EMAIL` | 共有の Access ポリシー「オーナーのみ」で許可するメールアドレス（1つ。そのままの文字列で） | `access_owner_email`（ワークフローが `TF_VAR_access_owner_email` で渡す） |
 
-Terraform 側では `sensitive = true` を付けた変数として受け取る。こうすると plan の出力でも伏せ字になる。
+- 鍵ではない（漏れても権限は増えない）ので、Environment ではなくリポジトリの Secrets に置き、1回の登録で plan と apply の両方から使う。鍵は今までどおり Environment に置く。
+- 値を1つの文字列にしているのは、GitHub が Secret の値と完全に一致する文字列をログで自動的に伏せるため。JSON の配列にすると、配列全体しか伏せられない。
+- 許可するアドレスを増やしたくなったら、Secret と変数を1つずつ足す。
+- Terraform 側では `sensitive = true` を付けた変数として受け取る。こうすると plan の出力でも伏せ字になる。
+- それでも、`cloudflare_account_token` の `creator_email_at_creation` のように、provider が値として返すメールアドレスは plan に出る。plan のワークフローは、PR にコメントする前に `ACCESS_OWNER_EMAIL` の値を `(redacted)` に置き換える。
 
 ## 自動で発行する秘密（プロジェクトごと）
 
