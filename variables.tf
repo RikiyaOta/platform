@@ -3,13 +3,13 @@ variable "cloudflare_account_id" {
   type        = string
 }
 
-variable "access_allowed_emails" {
-  description = "共有の Access ポリシー「オーナーのみ」で許可するメールアドレス（JSON の配列）。公開リポジトリなので、値は両方の Environment の Secret TF_VAR_access_allowed_emails から渡す"
-  type        = list(string)
+variable "access_owner_email" {
+  description = "共有の Access ポリシー「オーナーのみ」で許可するメールアドレス（1つ）。公開リポジトリなので、値はリポジトリの Secret ACCESS_OWNER_EMAIL から TF_VAR_access_owner_email で渡す（docs/secrets.md）"
+  type        = string
   sensitive   = true
 
   validation {
-    condition     = length(var.access_allowed_emails) > 0
-    error_message = "access_allowed_emails が空です。"
+    condition     = can(regex("^[^@\\s\"\\[\\],]+@[^@\\s\"\\[\\],]+$", var.access_owner_email))
+    error_message = "access_owner_email がメールアドレス1つの形になっていない（未登録だと空になる。JSON の配列ではなく、アドレスをそのまま登録する）。"
   }
 }

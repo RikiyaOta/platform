@@ -8,7 +8,7 @@ resource "cloudflare_zero_trust_access_policy" "owner" {
   name       = "オーナーのみ"
   decision   = "allow"
 
-  include = [for email in var.access_allowed_emails : {
-    email = { email = email }
+  include = [{
+    email = { email = var.access_owner_email }
   }]
 }
