@@ -84,7 +84,8 @@ plan は PR のコードをある程度実行する（外部コマンドを実�
 
 このリポジトリは公開されている（GitHub Free でも Environments を使うため）。
 
-- 秘密や個人情報（メールアドレスなど）をコードに書かない。変数にして、値は Environment Secrets から渡し、`sensitive = true` を付ける。
+- 秘密や個人情報（メールアドレスなど）をコードに書かない。変数にして `sensitive = true` を付け、値は Secrets から渡す（鍵は Environment Secrets、鍵でない個人情報はリポジトリの Secrets）。
+- plan の PR コメントでは、オーナーのメールアドレス（`ACCESS_OWNER_EMAIL`）を `(redacted)` に置き換える。Actions のログでは、GitHub が Secret の値を自動で伏せる。
 - PR へのコメントや Actions のログも公開される。plan の出力に個人情報が出ないことを確認する。
 - シークレットスキャン（push protection）を有効にしておく。
 - フォークからの PR のコードは絶対に plan しない。
