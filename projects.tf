@@ -24,9 +24,9 @@ module "kaidoki" {
   # kaidoki の CI（Terraform と wrangler deploy）で使う
   cloudflare_token_permissions = {
     account = [
-      "Access: Apps and Policies Write", # Access アプリケーション
-      "Workers Scripts Write",           # wrangler deploy、独自ドメインの割り当て
-      "Workers R2 Storage Write",        # アプリ用バケット kaidoki-data の作成と読み出し（decisions 10）
+      "Access: Apps Write",       # Access アプリケーション（ポリシーは書き換えられない。共有ポリシーを守るため）
+      "Workers Scripts Write",    # wrangler deploy、独自ドメインの割り当て
+      "Workers R2 Storage Write", # アプリ用バケット kaidoki-data の作成と読み出し（decisions 10）
     ]
     zones = {
       "rikiyaota.kyoto" = [
