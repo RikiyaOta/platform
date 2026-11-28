@@ -43,6 +43,20 @@ resource "github_repository" "this" {
 
   lifecycle {
     prevent_destroy = true
+
+    # マージ設定は、Contents の read と write の両方を持つトークンでないと API が返さない。
+    # plan 用の GH_READ_TOKEN（読み取り専用）では読めず、毎回差分が出るので、作成後は見ない。
+    # マージ設定を Terraform から変えたいときは、ここから外して apply する。
+    ignore_changes = [
+      allow_merge_commit,
+      allow_squash_merge,
+      allow_rebase_merge,
+      delete_branch_on_merge,
+      merge_commit_message,
+      merge_commit_title,
+      squash_merge_commit_message,
+      squash_merge_commit_title,
+    ]
   }
 }
 
