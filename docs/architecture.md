@@ -64,7 +64,9 @@ module "example_app" {
     account = ["Workers Scripts Write"]
     zones   = { "example.com" = ["Zone Read", "DNS Write"] }
   }
-  token_expires_on = "2027-12-01T00:00:00Z"
+
+  # トークンは無期限。作り直すときに上げる
+  token_rotation = 0
 }
 ```
 

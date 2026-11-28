@@ -31,5 +31,4 @@ module "kaidoki" {
       ]
     }
   }
-  token_expires_on = "2027-12-01T00:00:00Z"
 }

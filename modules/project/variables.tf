@@ -53,8 +53,8 @@ variable "cloudflare_token_permissions" {
   default = null
 }
 
-variable "token_expires_on" {
-  description = "プロジェクト用トークン（Cloudflare のトークンと tfstate 用の R2 キー）の有効期限（RFC 3339）。null なら期限なし"
-  type        = string
-  default     = null
+variable "token_rotation" {
+  description = "プロジェクト用トークン（Cloudflare のトークンと tfstate 用の R2 キー）の世代。値を変えると両方を作り直す。トークンは無期限なので、漏れた疑いがあるときに上げる"
+  type        = number
+  default     = 0
 }

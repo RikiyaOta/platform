@@ -1,4 +1,5 @@
 # プロジェクト用のトークン。どちらもメインアカウントのアカウントトークンとして発行する（AGENTS.md）。
+# 有効期限は付けない。作り直すときは token_rotation を上げる（docs/secrets.md の「ローテーション」）。
 
 locals {
   manage_project_token = local.manage_repository && var.cloudflare_token_permissions != null
@@ -15,6 +16,13 @@ locals {
 
   token_account_permissions = local.manage_project_token ? var.cloudflare_token_permissions.account : []
   token_zone_permissions    = local.manage_project_token ? var.cloudflare_token_permissions.zones : {}
+}
+
+# token_rotation を変えると、下の2つのトークンを作り直す（Secrets も新しい値で更新される）
+resource "terraform_data" "token_rotation" {
+  count = local.manage_repository ? 1 : 0
+
+  input = var.token_rotation
 }
 
 data "cloudflare_account_api_token_permission_groups_list" "all" {
@@ -38,7 +46,6 @@ resource "cloudflare_account_token" "tfstate" {
 
   account_id = var.cloudflare_account_id
   name       = "${var.name}-tfstate"
-  expires_on = var.token_expires_on
 
   policies = [{
     effect = "allow"
@@ -49,6 +56,10 @@ resource "cloudflare_account_token" "tfstate" {
       (local.tfstate_bucket_resource) = "*"
     })
   }]
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.token_rotation]
+  }
 }
 
 # プロジェクトの CI 用 Cloudflare トークン
@@ -57,7 +68,6 @@ resource "cloudflare_account_token" "project" {
 
   account_id = var.cloudflare_account_id
   name       = "${var.name}-ci"
-  expires_on = var.token_expires_on
 
   policies = concat(
     length(local.token_account_permissions) == 0 ? [] : [{
@@ -81,6 +91,8 @@ resource "cloudflare_account_token" "project" {
   )
 
   lifecycle {
+    replace_triggered_by = [terraform_data.token_rotation]
+
     precondition {
       condition = length(setintersection(
         toset(concat(local.token_account_permissions, flatten(values(local.token_zone_permissions)))),

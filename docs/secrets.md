@@ -78,5 +78,6 @@ platform がプロジェクトのリポジトリの Environment（main ブラン
 
 ## ローテーション
 
-- 自動発行のトークン: 有効期限を設定し、期限が近づいたら `terraform apply -replace=...` で作り直す（Secrets も自動で更新される）。
+- 自動発行のトークン: 有効期限は付けない。期限切れで CI が止まるのを避けるため。鍵は main 限定の Environment と platform の state にしか置かず、人が扱わないので、期限より置き場所の制限とレビューで守る。
+  - 漏れた疑いがあるときや作り直したいときは、そのプロジェクトの `token_rotation` を上げる PR を作る。マージすると、tfstate 用の R2 キーと CI 用トークンの両方が作り直され、Secrets も新しい値で更新される（`replace_triggered_by`）。古いトークンは apply で削除される。
 - 手動管理の秘密: 作り直したら Bitwarden と GitHub の Environment Secrets の両方を更新する。
