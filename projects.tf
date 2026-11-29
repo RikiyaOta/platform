@@ -37,3 +37,22 @@ module "kaidoki" {
     }
   }
 }
+
+module "nostr_backup" {
+  source = "./modules/project"
+
+  name                  = "nostr-backup"
+  cloudflare_account_id = var.cloudflare_account_id
+
+  github_repository = {
+    description = "Nostr の自分のイベントを外部リレーから R2 にバックアップする"
+    visibility  = "public"
+  }
+
+  # nostr-backup の CI（Terraform だけ）で使う。日次処理には渡さない
+  cloudflare_token_permissions = {
+    account = [
+      "Workers R2 Storage Write", # アプリ用バケット nostr-backup-data の作成（decisions 10）
+    ]
+  }
+}
