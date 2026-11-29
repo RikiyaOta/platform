@@ -55,4 +55,9 @@ module "nostr_backup" {
       "Workers R2 Storage Write", # アプリ用バケット nostr-backup-data の作成（decisions 10）
     ]
   }
+
+  # 日次のバックアップ処理（backup.yml / sweep.yml）だけが使う
+  app_r2_keys = {
+    backup = { bucket = "nostr-backup-data", access = "write" }
+  }
 }

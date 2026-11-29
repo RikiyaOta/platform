@@ -71,10 +71,11 @@ platform がプロジェクトのリポジトリの Environment（main ブラン
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | そのプロジェクト専用の Cloudflare トークン（最小権限） |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `<project>-tfstate` だけを読み書きできる R2 キー |
+| `R2_<NAME>_ACCESS_KEY_ID` / `R2_<NAME>_SECRET_ACCESS_KEY` | `app_r2_keys` に書いたアプリ用バケットだけを読み書き（または読み取り）できる R2 キー。`<NAME>` は名前を大文字にしたもの。書いたプロジェクトだけ（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
 
 アカウント ID のような秘密でない値は、Secrets ではなく Variables として書き込む。
 
-どちらもメインアカウントのアカウントトークン（`cloudflare_account_token`）として発行する。トークンを作れる権限は渡さない（詳細は [architecture](architecture.md#プロジェクト用トークンのルール)）。
+どれもメインアカウントのアカウントトークン（`cloudflare_account_token`）として発行する。トークンを作れる権限は渡さない（詳細は [architecture](architecture.md#プロジェクト用トークンのルール)）。
 
 ## Cloudflare のログイン
 
@@ -83,5 +84,5 @@ platform がプロジェクトのリポジトリの Environment（main ブラン
 ## ローテーション
 
 - 自動発行のトークン: 有効期限は付けない。期限切れで CI が止まるのを避けるため。鍵は main 限定の Environment と platform の state にしか置かず、人が扱わないので、期限より置き場所の制限とレビューで守る。
-  - 漏れた疑いがあるときや作り直したいときは、そのプロジェクトの `token_rotation` を上げる PR を作る。マージすると、tfstate 用の R2 キーと CI 用トークンの両方が作り直され、Secrets も新しい値で更新される（`replace_triggered_by`）。古いトークンは apply で削除される。
+  - 漏れた疑いがあるときや作り直したいときは、そのプロジェクトの `token_rotation` を上げる PR を作る。マージすると、tfstate 用の R2 キー、CI 用トークン、`app_r2_keys` のキーがすべて作り直され、Secrets も新しい値で更新される（`replace_triggered_by`）。古いトークンは apply で削除される。
 - 手動管理の秘密: 作り直したら Bitwarden と GitHub の Environment Secrets の両方を更新する。

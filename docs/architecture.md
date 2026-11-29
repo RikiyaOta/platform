@@ -69,6 +69,11 @@ module "example_app" {
     zones   = { "example.com" = ["Zone Read", "DNS Write"] }
   }
 
+  # アプリ用バケット専用の R2 キー（名前 => 設定）。Environment に R2_<NAME>_* として書き込む
+  app_r2_keys = {
+    backup = { bucket = "example-app-data", access = "write" }
+  }
+
   # トークンは無期限。作り直すときに上げる
   token_rotation = 0
 }
@@ -82,6 +87,7 @@ module "example_app" {
   | --- | --- | --- |
   | Secret | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `<name>-tfstate` だけを読み書きできる R2 キー |
   | Secret | `CLOUDFLARE_API_TOKEN` | `cloudflare_token_permissions` の権限を持つトークン |
+  | Secret | `R2_<NAME>_ACCESS_KEY_ID` / `R2_<NAME>_SECRET_ACCESS_KEY` | `app_r2_keys` に書いたアプリ用バケットだけに届く R2 キー（`<NAME>` は名前を大文字にしたもの。書いたときだけ） |
   | Variable | `CLOUDFLARE_ACCOUNT_ID` | メインアカウントのアカウント ID |
 
 - トークンを作れる権限などを `cloudflare_token_permissions` に書くと、plan がエラーになる（`modules/project/tokens.tf` の precondition）。
@@ -95,6 +101,7 @@ module "example_app" {
 | R2 バケット `<name>-tfstate` | そのプロジェクトの tfstate 専用 |
 | R2 用トークン | `<name>-tfstate` バケットだけを読み書きできる |
 | Cloudflare API トークン | そのプロジェクトのリソースだけを触れる最小権限 |
+| アプリ用バケットの R2 キー（`app_r2_keys`） | 指定したアプリ用バケットのオブジェクトだけを読み書き（または読み取り）できる。CI 用トークンを渡したくないジョブ用（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
 | GitHub Environment と Secrets | main ブランチ限定の Environment を作り、上のトークンを書き込む |
 
 ### R2 バケットの作り分け
@@ -106,6 +113,7 @@ module "example_app" {
 | アプリ用のバケット（アプリのロジックが使うもの） | 各プロジェクト | メインアカウント |
 
 - アプリ用のバケットは、Worker や D1 と同じくプロジェクト側の Terraform で作る。必要なプロジェクトには R2 の Admin 権限を渡す（[decisions](decisions.md#10-r2-バケットの作り分け)）。
+- 外部の依存が動く定期実行などに、アプリ用バケットへのアクセスだけを渡したいときは、CI 用トークンを流用せず、`app_r2_keys` でそのバケット専用の R2 キーを発行する。バケットはプロジェクト側で先に作っておく（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)）。
 - R2 の Admin 権限やバインディングを使えば、他のプロジェクトのバケットにも届いてしまう。これは受け入れたうえで、Worker のバインディングは自分のプロジェクトのリソースだけに向けるルールと、plan の確認で守る（[decisions](decisions.md#11-プロジェクト同士はバインディングで筒抜けになることを受け入れる)）。
 
 R2 の S3 認証情報は Cloudflare API トークンから作れる。Access Key ID がトークンの ID、Secret Access Key がトークン値の SHA-256 ハッシュになる。そのため、Terraform の `sha256()` で変換して Secrets に書き込む。

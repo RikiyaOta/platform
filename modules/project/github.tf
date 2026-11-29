@@ -173,3 +173,22 @@ resource "github_actions_environment_secret" "cloudflare_api_token" {
   secret_name = "CLOUDFLARE_API_TOKEN"
   value       = cloudflare_account_token.project[0].value
 }
+
+# アプリ用バケット専用の R2 キー（app_r2_keys）。R2_<NAME>_ACCESS_KEY_ID / R2_<NAME>_SECRET_ACCESS_KEY
+resource "github_actions_environment_secret" "app_r2_access_key_id" {
+  for_each = local.app_r2_keys
+
+  repository  = github_repository.this[0].name
+  environment = github_repository_environment.ci[0].environment
+  secret_name = "R2_${upper(each.key)}_ACCESS_KEY_ID"
+  value       = cloudflare_account_token.app_r2[each.key].id
+}
+
+resource "github_actions_environment_secret" "app_r2_secret_access_key" {
+  for_each = local.app_r2_keys
+
+  repository  = github_repository.this[0].name
+  environment = github_repository_environment.ci[0].environment
+  secret_name = "R2_${upper(each.key)}_SECRET_ACCESS_KEY"
+  value       = sha256(cloudflare_account_token.app_r2[each.key].value)
+}

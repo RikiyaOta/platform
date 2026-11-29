@@ -22,7 +22,7 @@ locals {
   token_zone_permissions    = local.manage_project_token ? var.cloudflare_token_permissions.zones : {}
 }
 
-# token_rotation を変えると、下の2つのトークンを作り直す（Secrets も新しい値で更新される）
+# token_rotation を変えると、このファイルのトークンをすべて作り直す（Secrets も新しい値で更新される）
 resource "terraform_data" "token_rotation" {
   count = local.manage_repository ? 1 : 0
 
@@ -104,6 +104,39 @@ resource "cloudflare_account_token" "project" {
       )) == 0
       error_message = "プロジェクト用トークンに、トークンやメンバー・アカウント設定を編集できる権限は付けられない（AGENTS.md）。"
     }
+  }
+}
+
+# アプリ用バケット専用の R2 キー（app_r2_keys）。そのバケットのオブジェクトの読み書き（または読み取り）だけができる。
+# CI 用トークン（Workers R2 Storage Write はアカウント内の全バケットに効く）を、外部の依存が動くジョブに渡さないため（docs/decisions.md の決定 15）
+resource "cloudflare_account_token" "app_r2" {
+  for_each = local.app_r2_keys
+
+  account_id = var.cloudflare_account_id
+  name       = "${var.name}-r2-${each.key}"
+
+  policies = [{
+    effect = "allow"
+    permission_groups = [{
+      id = one(local.permission_group_ids["com.cloudflare.edge.r2.bucket"][local.app_r2_permission_groups[each.value.access]])
+    }]
+    resources = jsonencode({
+      "com.cloudflare.edge.r2.bucket.${var.cloudflare_account_id}_default_${each.value.bucket}" = "*"
+    })
+  }]
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.token_rotation]
+  }
+}
+
+locals {
+  # github_repository が null のときは作らない（書き込む先がない。variables.tf の validation でエラーにしている）
+  app_r2_keys = local.manage_repository ? var.app_r2_keys : {}
+
+  app_r2_permission_groups = {
+    write = "Workers R2 Storage Bucket Item Write"
+    read  = "Workers R2 Storage Bucket Item Read"
   }
 }
 
