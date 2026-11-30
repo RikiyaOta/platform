@@ -60,9 +60,12 @@ resource "github_repository" "this" {
   }
 }
 
-# main のブランチ保護（platform リポジトリと同じ内容）
+# main のブランチ保護
 # - 直接 push・force push・削除を禁止し、PR を必須にする
 # - マージには1件以上の承認が必要（AI 用の GitHub App は自分の PR を承認できない）
+# - リポジトリの管理者（本人）は、PR のマージに限って承認なしでマージできる。自分の PR は自分で承認できないため。
+#   直接 push は管理者でもできない（bypass_mode = "pull_request"）。自作の AI 用 App は Administration 権限を
+#   持たないので、バイパスできない（docs/decisions.md の決定 14）
 resource "github_repository_ruleset" "main" {
   count = local.manage_repository ? 1 : 0
 
@@ -76,6 +79,12 @@ resource "github_repository_ruleset" "main" {
       include = ["~DEFAULT_BRANCH"]
       exclude = []
     }
+  }
+
+  bypass_actors {
+    actor_type  = "RepositoryRole"
+    actor_id    = 5 # Repository admin
+    bypass_mode = "pull_request"
   }
 
   rules {
