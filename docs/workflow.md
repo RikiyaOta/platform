@@ -6,7 +6,7 @@
 
 1. **AI がコードを書いて PR を作る**
    - AI は自分とは別のアカウント（自作の AI 用 GitHub App）で動かす。権限は push、PR と Issue の作成・コメント、CI の結果の読み取りだけ。詳しくは [AI の動かし方](#ai-の動かし方)。
-   - PR を作ると、check のワークフロー（`.github/workflows/check.yml`）が `terraform fmt`、`terraform init -backend=false -lockfile=readonly`、`terraform validate` を実行する。state や API には触らないので、Secrets も Environment も使わない。
+   - PR を作ると、check のワークフロー（`.github/workflows/check.yml`）が `terraform fmt`、`terraform init -backend=false -lockfile=readonly`、`terraform validate`、`tflint`（ルールは `.tflint.hcl`）を実行する。state や API には触らないので、Secrets も Environment も使わない。
 2. **自分が差分を確認する**
    - 特に [plan 前に確認すること](#plan-前に確認すること) を見る。
 3. **PR に `/plan` とコメントする**

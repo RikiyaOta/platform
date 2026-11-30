@@ -2,6 +2,7 @@
 # - terraform fmt: フォーマットが揃っているか
 # - terraform init -backend=false -lockfile=readonly: .terraform.lock.hcl が設定と合っているか
 # - terraform validate: 設定として正しいか
+# - tflint: fmt と validate では拾えない問題（使っていない宣言、バージョン指定の漏れ、命名など）。ルールは .tflint.hcl
 # state や API には触らないので、Secrets も Environment も使わない。
 name: check
 
@@ -40,3 +41,8 @@ jobs:
 
       - name: terraform validate
         run: terraform validate -no-color
+
+      # --recursive だけだと root の .tflint.hcl が modules/ 以下に効かないので、絶対パスで渡す。
+      # 組み込みの Terraform 用ルールだけを使うので、tflint --init は要らない
+      - name: tflint
+        run: tflint --recursive --config "${GITHUB_WORKSPACE}/.tflint.hcl" --format compact --no-color
