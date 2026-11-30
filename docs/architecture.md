@@ -91,7 +91,7 @@ module "example_app" {
 | リソース | 内容 |
 | --- | --- |
 | GitHub リポジトリ | `archive_on_destroy = true` と `prevent_destroy` を必ず付ける |
-| ブランチ保護 | main への直接 push 禁止など |
+| ブランチ保護 | main への直接 push 禁止、マージに1件以上の承認。管理者（本人）は PR のマージに限って承認なしでマージできる |
 | R2 バケット `<name>-tfstate` | そのプロジェクトの tfstate 専用 |
 | R2 用トークン | `<name>-tfstate` バケットだけを読み書きできる |
 | Cloudflare API トークン | そのプロジェクトのリソースだけを触れる最小権限 |
