@@ -31,19 +31,24 @@ module "kaidoki_cloudflare" {
   name                  = "kaidoki"
   cloudflare_account_id = var.cloudflare_account_id
 
-  # kaidoki の CI（Terraform と wrangler deploy）で使う
-  cloudflare_token_permissions = {
-    account = [
-      "Access: Apps Write",       # Access アプリケーション（ポリシーは書き換えられない。共有ポリシーを守るため）
-      "Workers Scripts Write",    # wrangler deploy、独自ドメインの割り当て
-      "Workers R2 Storage Write", # アプリ用バケット kaidoki-data の作成と読み出し（decisions 10）
-    ]
-    zones = {
-      "rikiyaota.kyoto" = [
-        "Zone Read",
-        "DNS Write",
-        "Workers Routes Write", # 独自ドメイン
+  # 新しい名前への切り替えが済むまで、古い名前でも書き込む（decisions 17）
+  legacy_secret_names = true
+
+  api_tokens = {
+    # kaidoki の CI（Terraform と wrangler deploy）で使う
+    terraform = {
+      account = [
+        "Access: Apps Write",       # Access アプリケーション（ポリシーは書き換えられない。共有ポリシーを守るため）
+        "Workers Scripts Write",    # wrangler deploy、独自ドメインの割り当て
+        "Workers R2 Storage Write", # アプリ用バケット kaidoki-data の作成と読み出し（decisions 10）
       ]
+      zones = {
+        "rikiyaota.kyoto" = [
+          "Zone Read",
+          "DNS Write",
+          "Workers Routes Write", # 独自ドメイン
+        ]
+      }
     }
   }
 }
@@ -65,15 +70,20 @@ module "nostr_backup_cloudflare" {
   name                  = "nostr-backup"
   cloudflare_account_id = var.cloudflare_account_id
 
-  # nostr-backup の CI（Terraform だけ）で使う。日次処理には渡さない
-  cloudflare_token_permissions = {
-    account = [
-      "Workers R2 Storage Write", # アプリ用バケット nostr-backup-data の作成（decisions 10）
-    ]
+  # 新しい名前への切り替えが済むまで、古い名前でも書き込む（decisions 17）
+  legacy_secret_names = true
+
+  api_tokens = {
+    # nostr-backup の CI（Terraform だけ）で使う。日次処理には渡さない
+    terraform = {
+      account = [
+        "Workers R2 Storage Write", # アプリ用バケット nostr-backup-data の作成（decisions 10）
+      ]
+    }
   }
 
   # 日次のバックアップ処理（backup.yml / sweep.yml）だけが使う
-  app_r2_keys = {
+  r2_keys = {
     backup = { bucket = "nostr-backup-data", access = "write" }
   }
 }
