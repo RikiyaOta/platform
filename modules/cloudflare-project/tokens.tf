@@ -1,8 +1,14 @@
-# プロジェクト用のトークン。どちらもメインアカウントのアカウントトークンとして発行する（AGENTS.md）。
+# プロジェクト用の鍵。すべてメインアカウントのアカウントトークンとして発行する（AGENTS.md）。
 # 有効期限は付けない。作り直すときは token_rotation を上げる（docs/secrets.md の「ローテーション」）。
+#
+# - tfstate:  tfstate 用の R2 キー（常に1つ）
+# - api[*]:   Cloudflare API トークン（api_tokens。名前 => 権限）
+# - r2[*]:    アプリ用バケット専用の R2 キー（r2_keys。名前 => バケット）
 
 locals {
-  manage_project_token = var.issue_credentials && var.cloudflare_token_permissions != null
+  # issue_credentials が false のときは鍵を1つも作らない（variables.tf の validation で、指定もできないようにしている）
+  api_tokens = var.issue_credentials ? var.api_tokens : {}
+  r2_keys    = var.issue_credentials ? var.r2_keys : {}
 
   # 権限グループの名前 => ID を、範囲（scope）ごとに作る。
   # 同じ名前でも範囲が違う権限グループがあるので、名前だけでは引けない。
@@ -18,8 +24,21 @@ locals {
   # R2 のバケット単位の権限で使うリソース名（jurisdiction は default）
   tfstate_bucket_resource = "com.cloudflare.edge.r2.bucket.${var.cloudflare_account_id}_default_${cloudflare_r2_bucket.tfstate.name}"
 
-  token_account_permissions = local.manage_project_token ? var.cloudflare_token_permissions.account : []
-  token_zone_permissions    = local.manage_project_token ? var.cloudflare_token_permissions.zones : {}
+  # api_tokens に出てくるゾーン（ゾーン ID を引くため）
+  token_zones = toset(flatten([for t in values(local.api_tokens) : keys(t.zones)]))
+
+  r2_permission_groups = {
+    write = "Workers R2 Storage Bucket Item Write"
+    read  = "Workers R2 Storage Bucket Item Read"
+  }
+
+  # プロジェクトに渡してはいけない権限（AGENTS.md「トークンを作れる権限を付けない」）
+  forbidden_permissions = [
+    "API Tokens Write",
+    "Account API Tokens Write",
+    "Account Settings Write",
+    "Memberships Write",
+  ]
 }
 
 # token_rotation を変えると、このファイルのトークンをすべて作り直す（Secrets も新しい値で更新される）
@@ -36,7 +55,7 @@ data "cloudflare_account_api_token_permission_groups_list" "all" {
 }
 
 data "cloudflare_zone" "token" {
-  for_each = local.token_zone_permissions
+  for_each = local.token_zones
 
   filter = {
     name = each.key
@@ -66,24 +85,24 @@ resource "cloudflare_account_token" "tfstate" {
   }
 }
 
-# プロジェクトの CI 用 Cloudflare トークン
-resource "cloudflare_account_token" "project" {
-  count = local.manage_project_token ? 1 : 0
+# Cloudflare API トークン（api_tokens）。<NAME>_CLOUDFLARE_API_TOKEN として書き込む
+resource "cloudflare_account_token" "api" {
+  for_each = local.api_tokens
 
   account_id = var.cloudflare_account_id
-  name       = "${var.name}-ci"
+  name       = "${var.name}-${replace(each.key, "_", "-")}"
 
   policies = concat(
-    length(local.token_account_permissions) == 0 ? [] : [{
+    length(each.value.account) == 0 ? [] : [{
       effect = "allow"
       permission_groups = [
-        for p in local.token_account_permissions : { id = one(local.permission_group_ids["com.cloudflare.api.account"][p]) }
+        for p in each.value.account : { id = one(local.permission_group_ids["com.cloudflare.api.account"][p]) }
       ]
       resources = jsonencode({
         (local.account_resource) = "*"
       })
     }],
-    [for zone, perms in local.token_zone_permissions : {
+    [for zone, perms in each.value.zones : {
       effect = "allow"
       permission_groups = [
         for p in perms : { id = one(local.permission_group_ids["com.cloudflare.api.account.zone"][p]) }
@@ -99,7 +118,7 @@ resource "cloudflare_account_token" "project" {
 
     precondition {
       condition = length(setintersection(
-        toset(concat(local.token_account_permissions, flatten(values(local.token_zone_permissions)))),
+        toset(concat(each.value.account, flatten(values(each.value.zones)))),
         toset(local.forbidden_permissions),
       )) == 0
       error_message = "プロジェクト用トークンに、トークンやメンバー・アカウント設定を編集できる権限は付けられない（AGENTS.md）。"
@@ -107,18 +126,18 @@ resource "cloudflare_account_token" "project" {
   }
 }
 
-# アプリ用バケット専用の R2 キー（app_r2_keys）。そのバケットのオブジェクトの読み書き（または読み取り）だけができる。
-# CI 用トークン（Workers R2 Storage Write はアカウント内の全バケットに効く）を、外部の依存が動くジョブに渡さないため（docs/decisions.md の決定 15）
-resource "cloudflare_account_token" "app_r2" {
-  for_each = local.app_r2_keys
+# アプリ用バケット専用の R2 キー（r2_keys）。そのバケットのオブジェクトの読み書き（または読み取り）だけができる。
+# 広い権限のトークン（Workers R2 Storage Write はアカウント内の全バケットに効く）を、外部の依存が動くジョブに渡さないため（docs/decisions.md の決定 15）
+resource "cloudflare_account_token" "r2" {
+  for_each = local.r2_keys
 
   account_id = var.cloudflare_account_id
-  name       = "${var.name}-r2-${each.key}"
+  name       = "${var.name}-r2-${replace(each.key, "_", "-")}"
 
   policies = [{
     effect = "allow"
     permission_groups = [{
-      id = one(local.permission_group_ids["com.cloudflare.edge.r2.bucket"][local.app_r2_permission_groups[each.value.access]])
+      id = one(local.permission_group_ids["com.cloudflare.edge.r2.bucket"][local.r2_permission_groups[each.value.access]])
     }]
     resources = jsonencode({
       "com.cloudflare.edge.r2.bucket.${var.cloudflare_account_id}_default_${each.value.bucket}" = "*"
@@ -128,24 +147,4 @@ resource "cloudflare_account_token" "app_r2" {
   lifecycle {
     replace_triggered_by = [terraform_data.token_rotation]
   }
-}
-
-locals {
-  # issue_credentials が false のときは作らない（variables.tf の validation でエラーにしている）
-  app_r2_keys = var.issue_credentials ? var.app_r2_keys : {}
-
-  app_r2_permission_groups = {
-    write = "Workers R2 Storage Bucket Item Write"
-    read  = "Workers R2 Storage Bucket Item Read"
-  }
-}
-
-locals {
-  # プロジェクトに渡してはいけない権限（AGENTS.md「トークンを作れる権限を付けない」）
-  forbidden_permissions = [
-    "API Tokens Write",
-    "Account API Tokens Write",
-    "Account Settings Write",
-    "Memberships Write",
-  ]
 }

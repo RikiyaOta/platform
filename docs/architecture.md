@@ -55,7 +55,7 @@ Cloudflare Access は、ログイン方法（IdP）、チームドメイン、�
 | モジュール | 作るもの | 使うプロジェクト |
 | --- | --- | --- |
 | `modules/github-repository` | リポジトリ、ブランチ保護、Environment と、その Secrets / Variables | ほぼすべて |
-| `modules/cloudflare-project` | tfstate 用バケット、プロジェクト用の鍵（tfstate 用の R2 キー、CI 用トークン、アプリ用バケットの R2 キー） | Cloudflare を使うものだけ |
+| `modules/cloudflare-project` | tfstate 用バケット、プロジェクト用の鍵（tfstate 用の R2 キー、用途ごとの Cloudflare API トークン、アプリ用バケットの R2 キー） | Cloudflare を使うものだけ |
 
 `cloudflare-project` は鍵を作るだけで、GitHub には書き込まない。発行した鍵は output の `environment_secrets`（と `environment_variables`）で返すので、root で `github-repository` に渡して Environment に書き込む。
 
@@ -76,14 +76,18 @@ module "example_app_cloudflare" {
   name                  = "example-app"
   cloudflare_account_id = var.cloudflare_account_id
 
-  # プロジェクトの CI 用トークンの権限（権限グループの名前で書く。null ならトークンを作らない）
-  cloudflare_token_permissions = {
-    account = ["Workers Scripts Write"]
-    zones   = { "example.com" = ["Zone Read", "DNS Write"] }
+  # Cloudflare API トークン（名前 => 権限。権限グループの名前で書く）。
+  # 用途ごとに分け、それぞれ必要な権限だけを付ける。Environment に <NAME>_CLOUDFLARE_API_TOKEN として書き込まれる
+  api_tokens = {
+    terraform = { account = ["D1 Write"] }
+    deploy = {
+      account = ["Workers Scripts Write"]
+      zones   = { "example.com" = ["Zone Read", "DNS Write", "Workers Routes Write"] }
+    }
   }
 
-  # アプリ用バケット専用の R2 キー（名前 => 設定）。Environment に R2_<NAME>_* として書き込まれる
-  app_r2_keys = {
+  # アプリ用バケット専用の R2 キー（名前 => 設定）。Environment に <NAME>_R2_* として書き込まれる
+  r2_keys = {
     backup = { bucket = "example-app-data", access = "write" }
   }
 
@@ -107,12 +111,14 @@ module "example_cli_github" {
 
   | 種類 | 名前 | 中身 |
   | --- | --- | --- |
-  | Secret | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `<name>-tfstate` だけを読み書きできる R2 キー |
-  | Secret | `CLOUDFLARE_API_TOKEN` | `cloudflare_token_permissions` の権限を持つトークン（書いたときだけ） |
-  | Secret | `R2_<NAME>_ACCESS_KEY_ID` / `R2_<NAME>_SECRET_ACCESS_KEY` | `app_r2_keys` に書いたアプリ用バケットだけに届く R2 キー（`<NAME>` は名前を大文字にしたもの。書いたときだけ） |
+  | Secret | `TFSTATE_R2_ACCESS_KEY_ID` / `TFSTATE_R2_SECRET_ACCESS_KEY` | `<name>-tfstate` だけを読み書きできる R2 キー |
+  | Secret | `<NAME>_CLOUDFLARE_API_TOKEN` | `api_tokens` に書いた権限を持つトークン（例: `TERRAFORM_CLOUDFLARE_API_TOKEN`、`DEPLOY_CLOUDFLARE_API_TOKEN`） |
+  | Secret | `<NAME>_R2_ACCESS_KEY_ID` / `<NAME>_R2_SECRET_ACCESS_KEY` | `r2_keys` に書いたアプリ用バケットだけに届く R2 キー |
+
+  `<NAME>` は名前を大文字にしたもの。名前の付け方は [secrets](secrets.md#secret-の名前の付け方)。
   | Variable | `CLOUDFLARE_ACCOUNT_ID` | メインアカウントのアカウント ID |
 
-- トークンを作れる権限などを `cloudflare_token_permissions` に書くと、plan がエラーになる（`modules/cloudflare-project/tokens.tf` の precondition）。
+- トークンを作れる権限などを `api_tokens` に書くと、plan がエラーになる（`modules/cloudflare-project/tokens.tf` の precondition）。
 
 `github-repository` が作るもの:
 
@@ -128,8 +134,8 @@ module "example_cli_github" {
 | --- | --- |
 | R2 バケット `<name>-tfstate` | そのプロジェクトの tfstate 専用 |
 | R2 用トークン | `<name>-tfstate` バケットだけを読み書きできる |
-| Cloudflare API トークン | そのプロジェクトのリソースだけを触れる最小権限 |
-| アプリ用バケットの R2 キー（`app_r2_keys`） | 指定したアプリ用バケットのオブジェクトだけを読み書き（または読み取り）できる。CI 用トークンを渡したくないジョブ用（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
+| Cloudflare API トークン（`api_tokens`） | 用途ごとに1つ。そのプロジェクトのリソースだけを触れる最小権限 |
+| アプリ用バケットの R2 キー（`r2_keys`） | 指定したアプリ用バケットのオブジェクトだけを読み書き（または読み取り）できる。広い権限のトークンを渡したくないジョブ用（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
 
 ### R2 バケットの作り分け
 
@@ -140,7 +146,7 @@ module "example_cli_github" {
 | アプリ用のバケット（アプリのロジックが使うもの） | 各プロジェクト | メインアカウント |
 
 - アプリ用のバケットは、Worker や D1 と同じくプロジェクト側の Terraform で作る。必要なプロジェクトには R2 の Admin 権限を渡す（[decisions](decisions.md#10-r2-バケットの作り分け)）。
-- 外部の依存が動く定期実行などに、アプリ用バケットへのアクセスだけを渡したいときは、CI 用トークンを流用せず、`app_r2_keys` でそのバケット専用の R2 キーを発行する。バケットはプロジェクト側で先に作っておく（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)）。
+- 外部の依存が動く定期実行などに、アプリ用バケットへのアクセスだけを渡したいときは、Terraform 用のトークンを流用せず、`r2_keys` でそのバケット専用の R2 キーを発行する。バケットはプロジェクト側で先に作っておく（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)）。
 - R2 の Admin 権限やバインディングを使えば、他のプロジェクトのバケットにも届いてしまう。これは受け入れたうえで、Worker のバインディングは自分のプロジェクトのリソースだけに向けるルールと、plan の確認で守る（[decisions](decisions.md#11-プロジェクト同士はバインディングで筒抜けになることを受け入れる)）。
 
 R2 の S3 認証情報は Cloudflare API トークンから作れる。Access Key ID がトークンの ID、Secret Access Key がトークン値の SHA-256 ハッシュになる。そのため、Terraform の `sha256()` で変換して Secrets に書き込む。

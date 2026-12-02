@@ -69,9 +69,25 @@ platform がプロジェクトのリポジトリの Environment（main ブラン
 
 | Secret 名 | 中身 |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | そのプロジェクト専用の Cloudflare トークン（最小権限） |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `<project>-tfstate` だけを読み書きできる R2 キー |
-| `R2_<NAME>_ACCESS_KEY_ID` / `R2_<NAME>_SECRET_ACCESS_KEY` | `app_r2_keys` に書いたアプリ用バケットだけを読み書き（または読み取り）できる R2 キー。`<NAME>` は名前を大文字にしたもの。書いたプロジェクトだけ（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
+| `TFSTATE_R2_ACCESS_KEY_ID` / `TFSTATE_R2_SECRET_ACCESS_KEY` | `<project>-tfstate` だけを読み書きできる R2 キー（Terraform の backend 用） |
+| `<NAME>_CLOUDFLARE_API_TOKEN` | `api_tokens` に書いた、用途ごとの Cloudflare トークン（最小権限）。例: `TERRAFORM_CLOUDFLARE_API_TOKEN`（plan / apply）、`DEPLOY_CLOUDFLARE_API_TOKEN`（wrangler deploy） |
+| `<NAME>_R2_ACCESS_KEY_ID` / `<NAME>_R2_SECRET_ACCESS_KEY` | `r2_keys` に書いたアプリ用バケットだけを読み書き（または読み取り）できる R2 キー（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
+
+`<NAME>` は名前を大文字にしたもの。新しい名前に移る間は、`legacy_secret_names = true` のプロジェクトにだけ古い名前（`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`、`CLOUDFLARE_API_TOKEN`、`R2_<NAME>_*`）も書き込む（[decisions](decisions.md#17-secret-の名前に用途を入れ鍵は用途ごとに発行する)）。
+
+### Secret の名前の付け方
+
+- `<用途>_<サービス>_<種類>` にする（例: `TFSTATE_R2_ACCESS_KEY_ID`、`DEPLOY_CLOUDFLARE_API_TOKEN`）。名前を見れば、何に使う鍵か分かるようにする。
+- ツールが読む環境変数の名前（`AWS_ACCESS_KEY_ID`、`CLOUDFLARE_API_TOKEN` など）は、Secret の名前にしない。ワークフローで読み替える。
+
+  ```yaml
+  env:
+    AWS_ACCESS_KEY_ID: ${{ secrets.TFSTATE_R2_ACCESS_KEY_ID }}
+    AWS_SECRET_ACCESS_KEY: ${{ secrets.TFSTATE_R2_SECRET_ACCESS_KEY }}
+    CLOUDFLARE_API_TOKEN: ${{ secrets.TERRAFORM_CLOUDFLARE_API_TOKEN }}
+  ```
+
+- 接頭辞は `TF_` ではなく `TERRAFORM_` にする。`TF_VAR_` や `TF_LOG` など、Terraform が読む環境変数と紛らわしいため。
 
 アカウント ID のような秘密でない値は、Secrets ではなく Variables として書き込む。
 
@@ -84,5 +100,5 @@ platform がプロジェクトのリポジトリの Environment（main ブラン
 ## ローテーション
 
 - 自動発行のトークン: 有効期限は付けない。期限切れで CI が止まるのを避けるため。鍵は main 限定の Environment と platform の state にしか置かず、人が扱わないので、期限より置き場所の制限とレビューで守る。
-  - 漏れた疑いがあるときや作り直したいときは、そのプロジェクトの `token_rotation` を上げる PR を作る。マージすると、tfstate 用の R2 キー、CI 用トークン、`app_r2_keys` のキーがすべて作り直され、Secrets も新しい値で更新される（`replace_triggered_by`）。古いトークンは apply で削除される。
+  - 漏れた疑いがあるときや作り直したいときは、そのプロジェクトの `token_rotation` を上げる PR を作る。マージすると、tfstate 用の R2 キー、`api_tokens` のトークン、`r2_keys` のキーがすべて作り直され、Secrets も新しい値で更新される（`replace_triggered_by`）。古いトークンは apply で削除される。
 - 手動管理の秘密: 作り直したら Bitwarden と GitHub の Environment Secrets の両方を更新する。
