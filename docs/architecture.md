@@ -45,23 +45,36 @@ platform アカウントは Terraform で管理しない。中身は手動で作
 Cloudflare Access は、ログイン方法（IdP）、チームドメイン、使い回すポリシー（例: 「家族だけ許可」）を platform に置く。Access アプリケーション（どのホスト名を守るか）とアプリ専用のポリシーは各プロジェクトに置く。
 
 - 共有のポリシーは `access.tf` に置く。今あるのは「オーナーのみ」（`cloudflare_zero_trust_access_policy.owner`）。許可するメールアドレスはリポジトリの Secret `ACCESS_OWNER_EMAIL` から渡す（[secrets](secrets.md#個人情報を含む変数)）
-- プロジェクトには、ポリシーの ID を `environment_variables` で Environment の Variable として渡す（例: `ACCESS_OWNER_POLICY_ID`）。プロジェクトの Access アプリケーションは、その ID を `policies` に書いて参照する
+- プロジェクトには、ポリシーの ID を `github-repository` モジュールの `environment_variables` で Environment の Variable として渡す（例: `ACCESS_OWNER_POLICY_ID`）。プロジェクトの Access アプリケーションは、その ID を `policies` に書いて参照する
 - Access アプリケーションを作るプロジェクトには、`Access: Apps Write` だけを渡す。`Access: Apps and Policies Write` や `Access: Policies Write` を渡すと、共有のポリシー（許可するメールアドレス）を書き換えられてしまう。アプリケーションの作成・更新は `Access: Apps Write` だけでできる（API リファレンスの Accepted Permissions）
 
 ## プロジェクト1つあたりに platform が作るもの
 
-プロジェクトは `modules/project` モジュールを1つ追加することで作る想定。
+プロジェクトは、必要なモジュールを選んで `projects.tf` に追加して作る。GitHub と Cloudflare で別のモジュールに分けているので、GitHub だけで完結するプロジェクトは Cloudflare のリソースを持たない（[decisions](decisions.md#16-github-と-cloudflare-でモジュールを分ける)）。
+
+| モジュール | 作るもの | 使うプロジェクト |
+| --- | --- | --- |
+| `modules/github-repository` | リポジトリ、ブランチ保護、Environment と、その Secrets / Variables | ほぼすべて |
+| `modules/cloudflare-project` | tfstate 用バケット、プロジェクト用の鍵（tfstate 用の R2 キー、CI 用トークン、アプリ用バケットの R2 キー） | Cloudflare を使うものだけ |
+
+`cloudflare-project` は鍵を作るだけで、GitHub には書き込まない。発行した鍵は output の `environment_secrets`（と `environment_variables`）で返すので、root で `github-repository` に渡して Environment に書き込む。
 
 ```hcl
-module "example_app" {
-  source                = "./modules/project"
+module "example_app_github" {
+  source      = "./modules/github-repository"
+  name        = "example-app"
+  description = "..."
+
+  environment_secrets   = module.example_app_cloudflare.environment_secrets
+  environment_variables = merge(module.example_app_cloudflare.environment_variables, {
+    ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id # 必要なときだけ
+  })
+}
+
+module "example_app_cloudflare" {
+  source                = "./modules/cloudflare-project"
   name                  = "example-app"
   cloudflare_account_id = var.cloudflare_account_id
-
-  # リポジトリを管理する（null なら tfstate 用バケットだけを作る）
-  github_repository = {
-    description = "..."
-  }
 
   # プロジェクトの CI 用トークンの権限（権限グループの名前で書く。null ならトークンを作らない）
   cloudflare_token_permissions = {
@@ -69,7 +82,7 @@ module "example_app" {
     zones   = { "example.com" = ["Zone Read", "DNS Write"] }
   }
 
-  # アプリ用バケット専用の R2 キー（名前 => 設定）。Environment に R2_<NAME>_* として書き込む
+  # アプリ用バケット専用の R2 キー（名前 => 設定）。Environment に R2_<NAME>_* として書き込まれる
   app_r2_keys = {
     backup = { bucket = "example-app-data", access = "write" }
   }
@@ -77,32 +90,46 @@ module "example_app" {
   # トークンは無期限。作り直すときに上げる
   token_rotation = 0
 }
+
+# GitHub だけで完結するプロジェクト
+module "example_cli_github" {
+  source      = "./modules/github-repository"
+  name        = "example-cli"
+  description = "..."
+}
 ```
 
-- `github_repository` を書いたときだけ、リポジトリ・ブランチ保護・tfstate 用の R2 キー・Secrets を作る。既存のプロジェクト（rss-news-site）のように tfstate 用バケットだけを platform に置くこともできる。
+- module のラベルは `<project>_github` / `<project>_cloudflare` にする。
+- `cloudflare-project` の output は、同じプロジェクトの `github-repository` にだけ渡す（ほかのプロジェクトに渡さない）。
+- 既存のプロジェクト（rss-news-site）のように、リポジトリを platform で管理せず tfstate 用バケットだけを置く場合は、`cloudflare-project` だけを使い `issue_credentials = false` にする（鍵を発行しない）。
 - 鍵は、リポジトリ全体の Actions Secrets ではなく、Environment（既定の名前は `production`）に書き込む。Environment は main ブランチのワークフローからしか使えないようにするので、PR のブランチや AI が push したブランチのワークフローからは鍵を読めない。
-- Environment に書き込む Secrets と Variables:
+- `cloudflare-project` から Environment に書き込まれる Secrets と Variables:
 
   | 種類 | 名前 | 中身 |
   | --- | --- | --- |
   | Secret | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `<name>-tfstate` だけを読み書きできる R2 キー |
-  | Secret | `CLOUDFLARE_API_TOKEN` | `cloudflare_token_permissions` の権限を持つトークン |
+  | Secret | `CLOUDFLARE_API_TOKEN` | `cloudflare_token_permissions` の権限を持つトークン（書いたときだけ） |
   | Secret | `R2_<NAME>_ACCESS_KEY_ID` / `R2_<NAME>_SECRET_ACCESS_KEY` | `app_r2_keys` に書いたアプリ用バケットだけに届く R2 キー（`<NAME>` は名前を大文字にしたもの。書いたときだけ） |
   | Variable | `CLOUDFLARE_ACCOUNT_ID` | メインアカウントのアカウント ID |
 
-- トークンを作れる権限などを `cloudflare_token_permissions` に書くと、plan がエラーになる（`modules/project/tokens.tf` の precondition）。
+- トークンを作れる権限などを `cloudflare_token_permissions` に書くと、plan がエラーになる（`modules/cloudflare-project/tokens.tf` の precondition）。
 
-このモジュールが作るもの:
+`github-repository` が作るもの:
 
 | リソース | 内容 |
 | --- | --- |
 | GitHub リポジトリ | `archive_on_destroy = true` と `prevent_destroy` を必ず付ける |
 | ブランチ保護 | main への直接 push 禁止、マージに1件以上の承認。管理者（本人）は PR のマージに限って承認なしでマージできる |
+| GitHub Environment | main ブランチ限定。`environment_secrets` / `environment_variables` で渡した値を書き込む |
+
+`cloudflare-project` が作るもの:
+
+| リソース | 内容 |
+| --- | --- |
 | R2 バケット `<name>-tfstate` | そのプロジェクトの tfstate 専用 |
 | R2 用トークン | `<name>-tfstate` バケットだけを読み書きできる |
 | Cloudflare API トークン | そのプロジェクトのリソースだけを触れる最小権限 |
 | アプリ用バケットの R2 キー（`app_r2_keys`） | 指定したアプリ用バケットのオブジェクトだけを読み書き（または読み取り）できる。CI 用トークンを渡したくないジョブ用（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
-| GitHub Environment と Secrets | main ブランチ限定の Environment を作り、上のトークンを書き込む |
 
 ### R2 バケットの作り分け
 

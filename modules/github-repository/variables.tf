@@ -1,0 +1,52 @@
+variable "name" {
+  description = "リポジトリ名（プロジェクト名。例: example-app）"
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]*[a-z0-9]$", var.name))
+    error_message = "name は英小文字・数字・ハイフンだけにし、先頭と末尾は英小文字か数字にすること。"
+  }
+}
+
+variable "description" {
+  description = "リポジトリの説明"
+  type        = string
+}
+
+variable "visibility" {
+  description = "public か private"
+  type        = string
+  default     = "public"
+
+  validation {
+    condition     = contains(["public", "private"], var.visibility)
+    error_message = "visibility は public か private にすること。"
+  }
+}
+
+variable "environment" {
+  description = "鍵を書き込む Environment の名前。main ブランチのワークフローからだけ使える"
+  type        = string
+  default     = "production"
+}
+
+variable "environment_secrets" {
+  description = <<-EOT
+    Environment に書き込む Secrets（名前 => 値）。
+    Cloudflare を使うプロジェクトは、cloudflare-project モジュールの environment_secrets をそのまま渡す。
+    名前は plan の時点で決まっている必要がある（for_each のキーに使うため）。
+  EOT
+  type        = map(string)
+  default     = {}
+  sensitive   = true
+}
+
+variable "environment_variables" {
+  description = <<-EOT
+    Environment に書き込む、秘密でない値（名前 => 値）。
+    Cloudflare を使うプロジェクトは、cloudflare-project モジュールの environment_variables（CLOUDFLARE_ACCOUNT_ID）を含める。
+    共有の Access ポリシーの ID などもここで渡す。
+  EOT
+  type        = map(string)
+  default     = {}
+}

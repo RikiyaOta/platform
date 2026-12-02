@@ -113,7 +113,7 @@
 
 ## 14. プロジェクトのリポジトリでは、管理者が承認なしで PR をマージできるようにする
 
-- **決定**: `modules/project` が作る ruleset に、リポジトリの管理者ロールを `bypass_mode = "pull_request"` でバイパス対象として加える。platform リポジトリ自身の ruleset は変えない。
+- **決定**: `modules/github-repository`（当時は `modules/project`）が作る ruleset に、リポジトリの管理者ロールを `bypass_mode = "pull_request"` でバイパス対象として加える。platform リポジトリ自身の ruleset は変えない。
 - **理由**:
   - GitHub では、自分の PR を自分で承認できない。本人が作った PR は、承認者がいないのでマージできなかった。
   - `pull_request` モードなので、バイパスできるのは PR のマージだけ。直接 push・force push・削除は管理者でもできない。
@@ -129,6 +129,17 @@
   - 名前で判定しているので、名前が別のプロジェクトの接頭辞になっている場合（`foo` と `foo-bar`）は区別できない。plan の確認で見る。
   - バケットはプロジェクト側の Terraform で先に作っておく。
 - **補足**: kaidoki の Mac mini が使っている手動の R2 キーも、将来この仕組みに移せる（まだ移していない）。
+
+## 16. GitHub と Cloudflare でモジュールを分ける
+
+- **決定**: プロジェクトの土台を作る `modules/project` を、`modules/github-repository` と `modules/cloudflare-project` に分ける。プロジェクトは必要なものだけを使う。`cloudflare-project` は鍵を作って output で返すだけにし、Environment への書き込みは `github-repository` が汎用の `environment_secrets` / `environment_variables` で受け取って行う。
+- **理由**:
+  - GitHub だけで完結する（Cloudflare を使わない）プロジェクトも出てくる。1つのモジュールだと、tfstate 用バケットや `CLOUDFLARE_ACCOUNT_ID` が必ず作られる。
+  - 2つの領域をつないでいるのは「Cloudflare の鍵を GitHub の Environment に書く」部分だけなので、そこで切れる。`github-repository` は Cloudflare を知らないので、ほかのサービスの鍵を渡すときも同じ入口が使える。
+- **やらなかったこと**: `modules/project` を2つのモジュールを呼ぶラッパーとして残す案。1層増えるだけで、必要なものを選んで使う形にならない。
+- **注意**:
+  - 「`app_r2_keys` を使うにはリポジトリが必要」のような、モジュールをまたぐ確認はできなくなった。鍵を発行するかどうかは `cloudflare-project` の `issue_credentials` で決め、output を `github-repository` に渡すのはルールで守る（AGENTS.md）。
+  - 移行は `moved` ブロックで state だけを移した（リソースは作り直していない）。
 
 ## 今後の検討
 

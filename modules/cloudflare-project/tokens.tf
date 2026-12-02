@@ -2,12 +2,12 @@
 # 有効期限は付けない。作り直すときは token_rotation を上げる（docs/secrets.md の「ローテーション」）。
 
 locals {
-  manage_project_token = local.manage_repository && var.cloudflare_token_permissions != null
+  manage_project_token = var.issue_credentials && var.cloudflare_token_permissions != null
 
   # 権限グループの名前 => ID を、範囲（scope）ごとに作る。
   # 同じ名前でも範囲が違う権限グループがあるので、名前だけでは引けない。
   # 同じ範囲に同じ名前が複数あれば one() がエラーにする（取り違えを防ぐ）
-  permission_groups = local.manage_repository ? data.cloudflare_account_api_token_permission_groups_list.all[0].result : []
+  permission_groups = var.issue_credentials ? data.cloudflare_account_api_token_permission_groups_list.all[0].result : []
   permission_group_ids = {
     for scope in ["com.cloudflare.api.account", "com.cloudflare.api.account.zone", "com.cloudflare.edge.r2.bucket"] :
     scope => { for g in local.permission_groups : g.name => g.id... if contains(g.scopes, scope) }
@@ -24,13 +24,13 @@ locals {
 
 # token_rotation を変えると、このファイルのトークンをすべて作り直す（Secrets も新しい値で更新される）
 resource "terraform_data" "token_rotation" {
-  count = local.manage_repository ? 1 : 0
+  count = var.issue_credentials ? 1 : 0
 
   input = var.token_rotation
 }
 
 data "cloudflare_account_api_token_permission_groups_list" "all" {
-  count = local.manage_repository ? 1 : 0
+  count = var.issue_credentials ? 1 : 0
 
   account_id = var.cloudflare_account_id
 }
@@ -46,7 +46,7 @@ data "cloudflare_zone" "token" {
 # tfstate 用の R2 キー。<name>-tfstate バケットのオブジェクトの読み書きだけができる。
 # S3 の Access Key ID はトークンの ID、Secret Access Key はトークン値の SHA-256（docs/architecture.md）
 resource "cloudflare_account_token" "tfstate" {
-  count = local.manage_repository ? 1 : 0
+  count = var.issue_credentials ? 1 : 0
 
   account_id = var.cloudflare_account_id
   name       = "${var.name}-tfstate"
@@ -131,8 +131,8 @@ resource "cloudflare_account_token" "app_r2" {
 }
 
 locals {
-  # github_repository が null のときは作らない（書き込む先がない。variables.tf の validation でエラーにしている）
-  app_r2_keys = local.manage_repository ? var.app_r2_keys : {}
+  # issue_credentials が false のときは作らない（variables.tf の validation でエラーにしている）
+  app_r2_keys = var.issue_credentials ? var.app_r2_keys : {}
 
   app_r2_permission_groups = {
     write = "Workers R2 Storage Bucket Item Write"

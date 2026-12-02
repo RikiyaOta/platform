@@ -1,25 +1,35 @@
-module "rss_news_site" {
-  source = "./modules/project"
+# プロジェクトごとに、必要なモジュールだけを使う（docs/architecture.md）
+# - github-repository:  リポジトリ、ブランチ保護、Environment と Secrets/Variables
+# - cloudflare-project: tfstate 用バケット、プロジェクト用の鍵。鍵は github-repository に渡して Environment に書き込む
+
+# リポジトリは platform で管理していない。tfstate 用バケットだけを置く
+module "rss_news_site_cloudflare" {
+  source = "./modules/cloudflare-project"
 
   name                  = "rss-news-site"
   cloudflare_account_id = var.cloudflare_account_id
+  issue_credentials     = false
 }
 
-module "kaidoki" {
-  source = "./modules/project"
+module "kaidoki_github" {
+  source = "./modules/github-repository"
+
+  name        = "kaidoki"
+  description = "近所のスーパーのチラシを解析して自分用オススメ情報を教えるシステム。"
+  visibility  = "public"
+
+  environment_secrets = module.kaidoki_cloudflare.environment_secrets
+  environment_variables = merge(module.kaidoki_cloudflare.environment_variables, {
+    # kaidoki の Access アプリケーションが参照する共有ポリシー（access.tf）
+    ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id
+  })
+}
+
+module "kaidoki_cloudflare" {
+  source = "./modules/cloudflare-project"
 
   name                  = "kaidoki"
   cloudflare_account_id = var.cloudflare_account_id
-
-  github_repository = {
-    description = "近所のスーパーのチラシを解析して自分用オススメ情報を教えるシステム。"
-    visibility  = "public"
-  }
-
-  # kaidoki の Access アプリケーションが参照する共有ポリシー（access.tf）
-  environment_variables = {
-    ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id
-  }
 
   # kaidoki の CI（Terraform と wrangler deploy）で使う
   cloudflare_token_permissions = {
@@ -38,16 +48,22 @@ module "kaidoki" {
   }
 }
 
-module "nostr_backup" {
-  source = "./modules/project"
+module "nostr_backup_github" {
+  source = "./modules/github-repository"
+
+  name        = "nostr-backup"
+  description = "Nostr の自分のイベントを外部リレーから R2 にバックアップする"
+  visibility  = "public"
+
+  environment_secrets   = module.nostr_backup_cloudflare.environment_secrets
+  environment_variables = module.nostr_backup_cloudflare.environment_variables
+}
+
+module "nostr_backup_cloudflare" {
+  source = "./modules/cloudflare-project"
 
   name                  = "nostr-backup"
   cloudflare_account_id = var.cloudflare_account_id
-
-  github_repository = {
-    description = "Nostr の自分のイベントを外部リレーから R2 にバックアップする"
-    visibility  = "public"
-  }
 
   # nostr-backup の CI（Terraform だけ）で使う。日次処理には渡さない
   cloudflare_token_permissions = {
