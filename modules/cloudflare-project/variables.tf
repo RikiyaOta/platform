@@ -19,29 +19,21 @@ variable "tfstate_bucket_name" {
   default     = null
 }
 
-variable "github_repository" {
+variable "issue_credentials" {
   description = <<-EOT
-    プロジェクトの GitHub リポジトリ（リポジトリ名は name と同じ）。null ならリポジトリを管理せず、
-    tfstate 用の R2 キー・プロジェクト用トークン・Secrets も作らない（書き込む先がないため）。
-    - environment: 鍵を書き込む Environment の名前。main ブランチのワークフローからだけ使える
+    プロジェクトの CI 用の鍵（tfstate 用の R2 キー、CI 用トークン、app_r2_keys のキー）を発行するか。
+    発行した鍵は output の environment_secrets で返すので、github-repository モジュールに渡して Environment に書き込む。
+    false にすると tfstate 用バケットだけを作る（rss-news-site のように、リポジトリを platform で管理していないプロジェクト向け）。
   EOT
-  type = object({
-    description = string
-    visibility  = optional(string, "public")
-    environment = optional(string, "production")
-  })
-  default = null
-
-  validation {
-    condition     = var.github_repository == null ? true : contains(["public", "private"], var.github_repository.visibility)
-    error_message = "visibility は public か private にすること。"
-  }
+  type        = bool
+  default     = true
 }
 
 variable "cloudflare_token_permissions" {
   description = <<-EOT
     プロジェクトの CI 用 Cloudflare トークン（Secrets の CLOUDFLARE_API_TOKEN）に付ける権限。
     権限グループの名前で書く（例: "Workers Scripts Write"）。null ならトークンを作らない。
+    issue_credentials が false のときは指定できない。
     - account: メインアカウント全体に効く権限
     - zones:   ゾーン名 => そのゾーンにだけ効く権限
     トークンを作れる権限（API Tokens Write など）は付けないこと（AGENTS.md）。
@@ -51,12 +43,11 @@ variable "cloudflare_token_permissions" {
     zones   = optional(map(list(string)), {})
   })
   default = null
-}
 
-variable "environment_variables" {
-  description = "プロジェクトの Environment に書き込む、秘密でない値（名前 => 値）。共有の Access ポリシーの ID などを渡す"
-  type        = map(string)
-  default     = {}
+  validation {
+    condition     = var.cloudflare_token_permissions == null || var.issue_credentials
+    error_message = "cloudflare_token_permissions を使うには issue_credentials を true にすること。"
+  }
 }
 
 variable "token_rotation" {
@@ -101,10 +92,9 @@ variable "app_r2_keys" {
     error_message = "app_r2_keys の bucket に tfstate 用のバケットは指定できない。"
   }
 
-  # キーを書き込む Environment がないため。
-  # precondition ではなく validation で確かめる。github_repository が null だとキーのリソースが1つも作られず、precondition が評価されないため
+  # precondition ではなく validation で確かめる。issue_credentials が false だとキーのリソースが1つも作られず、precondition が評価されないため
   validation {
-    condition     = length(var.app_r2_keys) == 0 || var.github_repository != null
-    error_message = "app_r2_keys を使うには github_repository を指定すること（キーを書き込む Environment がないため）。"
+    condition     = length(var.app_r2_keys) == 0 || var.issue_credentials
+    error_message = "app_r2_keys を使うには issue_credentials を true にすること。"
   }
 }

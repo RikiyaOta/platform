@@ -1,14 +1,8 @@
-locals {
-  manage_repository = var.github_repository != null
-}
-
 # プロジェクトの GitHub リポジトリ
 resource "github_repository" "this" {
-  count = local.manage_repository ? 1 : 0
-
   name        = var.name
-  description = var.github_repository.description
-  visibility  = var.github_repository.visibility
+  description = var.description
+  visibility  = var.visibility
 
   has_issues      = true
   has_projects    = false
@@ -30,7 +24,7 @@ resource "github_repository" "this" {
   # 注意: provider は visibility より先にこれを更新するので、既存の private リポジトリを public に変える
   # apply では有効にできない。そのときは visibility の変更を先に apply してから足す。
   dynamic "security_and_analysis" {
-    for_each = var.github_repository.visibility == "public" ? [1] : []
+    for_each = var.visibility == "public" ? [1] : []
     content {
       secret_scanning {
         status = "enabled"
@@ -67,10 +61,8 @@ resource "github_repository" "this" {
 #   直接 push は管理者でもできない（bypass_mode = "pull_request"）。自作の AI 用 App は Administration 権限を
 #   持たないので、バイパスできない（docs/decisions.md の決定 14）
 resource "github_repository_ruleset" "main" {
-  count = local.manage_repository ? 1 : 0
-
   name        = "main"
-  repository  = github_repository.this[0].name
+  repository  = github_repository.this.name
   target      = "branch"
   enforcement = "active"
 
@@ -104,10 +96,8 @@ resource "github_repository_ruleset" "main" {
 # プロジェクトの CI に鍵を渡す Environment。main のワークフローからしか使えないようにする。
 # PR のブランチや AI が push したブランチのワークフローからは、鍵を読めない。
 resource "github_repository_environment" "ci" {
-  count = local.manage_repository ? 1 : 0
-
-  repository  = github_repository.this[0].name
-  environment = var.github_repository.environment
+  repository  = github_repository.this.name
+  environment = var.environment
 
   deployment_branch_policy {
     protected_branches     = false
@@ -119,76 +109,28 @@ resource "github_repository_environment" "ci" {
 }
 
 resource "github_repository_environment_deployment_policy" "ci_main" {
-  count = local.manage_repository ? 1 : 0
-
-  repository     = github_repository.this[0].name
-  environment    = github_repository_environment.ci[0].environment
+  repository     = github_repository.this.name
+  environment    = github_repository_environment.ci.environment
   branch_pattern = "main"
 }
 
-# アカウント ID は秘密ではないので Variables に置く（docs/secrets.md）
-resource "github_actions_environment_variable" "cloudflare_account_id" {
-  count = local.manage_repository ? 1 : 0
+# 秘密でない値（アカウント ID、共有の Access ポリシーの ID など）。docs/secrets.md
+resource "github_actions_environment_variable" "this" {
+  for_each = var.environment_variables
 
-  repository    = github_repository.this[0].name
-  environment   = github_repository_environment.ci[0].environment
-  variable_name = "CLOUDFLARE_ACCOUNT_ID"
-  value         = var.cloudflare_account_id
-}
-
-resource "github_actions_environment_variable" "extra" {
-  for_each = local.manage_repository ? var.environment_variables : {}
-
-  repository    = github_repository.this[0].name
-  environment   = github_repository_environment.ci[0].environment
+  repository    = github_repository.this.name
+  environment   = github_repository_environment.ci.environment
   variable_name = each.key
   value         = each.value
 }
 
-# tfstate 用の R2 キー（S3 互換の認証情報）
-resource "github_actions_environment_secret" "tfstate_access_key_id" {
-  count = local.manage_repository ? 1 : 0
+# 鍵（cloudflare-project モジュールの environment_secrets など）。
+# sensitive な値は for_each に使えないので、名前だけを外して回す（名前は秘密ではない）
+resource "github_actions_environment_secret" "this" {
+  for_each = nonsensitive(toset(keys(var.environment_secrets)))
 
-  repository  = github_repository.this[0].name
-  environment = github_repository_environment.ci[0].environment
-  secret_name = "AWS_ACCESS_KEY_ID"
-  value       = cloudflare_account_token.tfstate[0].id
-}
-
-resource "github_actions_environment_secret" "tfstate_secret_access_key" {
-  count = local.manage_repository ? 1 : 0
-
-  repository  = github_repository.this[0].name
-  environment = github_repository_environment.ci[0].environment
-  secret_name = "AWS_SECRET_ACCESS_KEY"
-  value       = sha256(cloudflare_account_token.tfstate[0].value)
-}
-
-# プロジェクトの CI 用 Cloudflare トークン
-resource "github_actions_environment_secret" "cloudflare_api_token" {
-  count = local.manage_project_token ? 1 : 0
-
-  repository  = github_repository.this[0].name
-  environment = github_repository_environment.ci[0].environment
-  secret_name = "CLOUDFLARE_API_TOKEN"
-  value       = cloudflare_account_token.project[0].value
-}
-
-# アプリ用バケット専用の R2 キー（app_r2_keys）。R2_<NAME>_ACCESS_KEY_ID / R2_<NAME>_SECRET_ACCESS_KEY
-resource "github_actions_environment_secret" "app_r2_access_key_id" {
-  for_each = local.app_r2_keys
-
-  repository  = github_repository.this[0].name
-  environment = github_repository_environment.ci[0].environment
-  secret_name = "R2_${upper(each.key)}_ACCESS_KEY_ID"
-  value       = cloudflare_account_token.app_r2[each.key].id
-}
-
-resource "github_actions_environment_secret" "app_r2_secret_access_key" {
-  for_each = local.app_r2_keys
-
-  repository  = github_repository.this[0].name
-  environment = github_repository_environment.ci[0].environment
-  secret_name = "R2_${upper(each.key)}_SECRET_ACCESS_KEY"
-  value       = sha256(cloudflare_account_token.app_r2[each.key].value)
+  repository  = github_repository.this.name
+  environment = github_repository_environment.ci.environment
+  secret_name = each.key
+  value       = var.environment_secrets[each.key]
 }
