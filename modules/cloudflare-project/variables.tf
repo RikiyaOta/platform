@@ -110,16 +110,6 @@ variable "r2_keys" {
   }
 }
 
-variable "legacy_secret_names" {
-  description = <<-EOT
-    古い名前の Secrets（AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY、CLOUDFLARE_API_TOKEN、R2_<NAME>_*）も書き込むか。
-    新しい名前に移る間だけ true にする。プロジェクトのワークフローを新しい名前に切り替えたら false に戻す（docs/decisions.md の決定 17）。
-    CLOUDFLARE_API_TOKEN には api_tokens の terraform を書き込む。
-  EOT
-  type        = bool
-  default     = false
-}
-
 variable "token_rotation" {
   description = "プロジェクト用の鍵（tfstate 用の R2 キー、api_tokens、r2_keys）の世代。値を変えるとすべて作り直す。トークンは無期限なので、漏れた疑いがあるときに上げる"
   type        = number

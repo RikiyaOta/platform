@@ -31,9 +31,6 @@ module "kaidoki_cloudflare" {
   name                  = "kaidoki"
   cloudflare_account_id = var.cloudflare_account_id
 
-  # 新しい名前への切り替えが済むまで、古い名前でも書き込む（decisions 17）
-  legacy_secret_names = true
-
   api_tokens = {
     # kaidoki の CI（Terraform と wrangler deploy）で使う
     terraform = {
@@ -69,9 +66,6 @@ module "nostr_backup_cloudflare" {
 
   name                  = "nostr-backup"
   cloudflare_account_id = var.cloudflare_account_id
-
-  # 新しい名前への切り替えが済むまで、古い名前でも書き込む（decisions 17）
-  legacy_secret_names = true
 
   api_tokens = {
     # nostr-backup の CI（Terraform だけ）で使う。日次処理には渡さない

@@ -73,7 +73,7 @@ platform がプロジェクトのリポジトリの Environment（main ブラン
 | `<NAME>_CLOUDFLARE_API_TOKEN` | `api_tokens` に書いた、用途ごとの Cloudflare トークン（最小権限）。例: `TERRAFORM_CLOUDFLARE_API_TOKEN`（plan / apply）、`DEPLOY_CLOUDFLARE_API_TOKEN`（wrangler deploy） |
 | `<NAME>_R2_ACCESS_KEY_ID` / `<NAME>_R2_SECRET_ACCESS_KEY` | `r2_keys` に書いたアプリ用バケットだけを読み書き（または読み取り）できる R2 キー（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
 
-`<NAME>` は名前を大文字にしたもの。新しい名前に移る間は、`legacy_secret_names = true` のプロジェクトにだけ古い名前（`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`、`CLOUDFLARE_API_TOKEN`、`R2_<NAME>_*`）も書き込む（[decisions](decisions.md#17-secret-の名前に用途を入れ鍵は用途ごとに発行する)）。
+`<NAME>` は名前を大文字にしたもの。
 
 ### Secret の名前の付け方
 
