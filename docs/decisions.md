@@ -138,7 +138,7 @@
   - 2つの領域をつないでいるのは「Cloudflare の鍵を GitHub の Environment に書く」部分だけなので、そこで切れる。`github-repository` は Cloudflare を知らないので、ほかのサービスの鍵を渡すときも同じ入口が使える。
 - **やらなかったこと**: `modules/project` を2つのモジュールを呼ぶラッパーとして残す案。1層増えるだけで、必要なものを選んで使う形にならない。
 - **注意**:
-  - 「`app_r2_keys`（今の `r2_keys`）を使うにはリポジトリが必要」のような、モジュールをまたぐ確認はできなくなった。鍵を発行するかどうかは `cloudflare-project` の `issue_credentials` で決め、output を `github-repository` に渡すのはルールで守る（AGENTS.md）。
+  - 「`app_r2_keys`（今の `r2_keys`）を使うにはリポジトリが必要」のような、モジュールをまたぐ確認はできなくなった。output を `github-repository` に渡すのはルールで守る（AGENTS.md）。
   - 移行は `moved` ブロックで state だけを移した（リソースは作り直していない）。
 
 ## 17. Secret の名前に用途を入れ、鍵は用途ごとに発行する

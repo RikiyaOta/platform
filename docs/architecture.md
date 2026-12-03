@@ -105,7 +105,6 @@ module "example_cli_github" {
 
 - module のラベルは `<project>_github` / `<project>_cloudflare` にする。
 - `cloudflare-project` の output は、同じプロジェクトの `github-repository` にだけ渡す（ほかのプロジェクトに渡さない）。
-- リポジトリを platform で管理せず tfstate 用バケットだけを置く場合は、`cloudflare-project` だけを使い `issue_credentials = false` にする（鍵を発行しない）。
 - 鍵は、リポジトリ全体の Actions Secrets ではなく、Environment（既定の名前は `production`）に書き込む。Environment は main ブランチのワークフローからしか使えないようにするので、PR のブランチや AI が push したブランチのワークフローからは鍵を読めない。
 - `cloudflare-project` から Environment に書き込まれる Secrets と Variables:
 
