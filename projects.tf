@@ -2,13 +2,53 @@
 # - github-repository:  リポジトリ、ブランチ保護、Environment と Secrets/Variables
 # - cloudflare-project: tfstate 用バケット、プロジェクト用の鍵。鍵は github-repository に渡して Environment に書き込む
 
-# リポジトリは platform で管理していない。tfstate 用バケットだけを置く
+module "rss_news_site_github" {
+  source = "./modules/github-repository"
+
+  name        = "rss-news-site"
+  description = "RSS で収集した記事をニュースサイトのようにまとめる個人用サイト。RikiyaOtaの個人利用を公開しているだけ。"
+  visibility  = "public"
+
+  # ci.yml のジョブ
+  required_status_checks = ["check", "e2e"]
+
+  environment_secrets   = module.rss_news_site_cloudflare.environment_secrets
+  environment_variables = module.rss_news_site_cloudflare.environment_variables
+}
+
 module "rss_news_site_cloudflare" {
   source = "./modules/cloudflare-project"
 
   name                  = "rss-news-site"
   cloudflare_account_id = var.cloudflare_account_id
-  issue_credentials     = false
+
+  # D1 の権限はデータベースごとに絞れず、アカウント内のすべての D1 に効く
+  api_tokens = {
+    # Terraform の plan / apply だけで使う（rss-news-site の Terraform は D1 だけを管理している）
+    terraform = {
+      account = ["D1 Write"]
+    }
+
+    # deploy.yml だけで使う（D1 の migrations と wrangler deploy）
+    deploy = {
+      account = [
+        "Workers Scripts Write",
+        "D1 Write", # wrangler d1 migrations apply
+      ]
+      zones = {
+        "rikiyaota.kyoto" = [
+          "DNS Write",
+          "Workers Routes Write", # wrangler.jsonc の独自ドメイン（rss-news.rikiyaota.kyoto）
+        ]
+      }
+    }
+
+    # 記事の収集（fetch-and-score-pipeline.yml）と再スコア（rescore-articles.yml）だけで使う。
+    # 外部の依存（npm）が定期的に動くジョブなので、D1 の読み書きだけにする
+    pipeline = {
+      account = ["D1 Write"]
+    }
+  }
 }
 
 module "kaidoki_github" {
