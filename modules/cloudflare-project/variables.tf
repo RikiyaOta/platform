@@ -19,16 +19,6 @@ variable "tfstate_bucket_name" {
   default     = null
 }
 
-variable "issue_credentials" {
-  description = <<-EOT
-    プロジェクト用の鍵（tfstate 用の R2 キー、api_tokens、r2_keys）を発行するか。
-    発行した鍵は output の environment_secrets で返すので、github-repository モジュールに渡して Environment に書き込む。
-    false にすると tfstate 用バケットだけを作る（rss-news-site のように、リポジトリを platform で管理していないプロジェクト向け）。
-  EOT
-  type        = bool
-  default     = true
-}
-
 variable "api_tokens" {
   description = <<-EOT
     Cloudflare API トークン（名前 => 権限）。Environment に <NAME>_CLOUDFLARE_API_TOKEN として書き込む（<NAME> は名前を大文字にしたもの）。
@@ -52,12 +42,6 @@ variable "api_tokens" {
   validation {
     condition     = alltrue([for t in values(var.api_tokens) : length(t.account) + length(t.zones) > 0])
     error_message = "api_tokens の各トークンには、account か zones の権限を1つ以上書くこと。"
-  }
-
-  # precondition ではなく validation で確かめる。issue_credentials が false だとトークンが1つも作られず、precondition が評価されないため
-  validation {
-    condition     = length(var.api_tokens) == 0 || var.issue_credentials
-    error_message = "api_tokens を使うには issue_credentials を true にすること。"
   }
 }
 
@@ -101,12 +85,6 @@ variable "r2_keys" {
   validation {
     condition     = alltrue([for v in values(var.r2_keys) : v.bucket != coalesce(var.tfstate_bucket_name, "${var.name}-tfstate")])
     error_message = "r2_keys の bucket に tfstate 用のバケットは指定できない。"
-  }
-
-  # precondition ではなく validation で確かめる。issue_credentials が false だとキーが1つも作られず、precondition が評価されないため
-  validation {
-    condition     = length(var.r2_keys) == 0 || var.issue_credentials
-    error_message = "r2_keys を使うには issue_credentials を true にすること。"
   }
 }
 

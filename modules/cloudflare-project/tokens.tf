@@ -6,14 +6,10 @@
 # - r2[*]:    アプリ用バケット専用の R2 キー（r2_keys。名前 => バケット）
 
 locals {
-  # issue_credentials が false のときは鍵を1つも作らない（variables.tf の validation で、指定もできないようにしている）
-  api_tokens = var.issue_credentials ? var.api_tokens : {}
-  r2_keys    = var.issue_credentials ? var.r2_keys : {}
-
   # 権限グループの名前 => ID を、範囲（scope）ごとに作る。
   # 同じ名前でも範囲が違う権限グループがあるので、名前だけでは引けない。
   # 同じ範囲に同じ名前が複数あれば one() がエラーにする（取り違えを防ぐ）
-  permission_groups = var.issue_credentials ? data.cloudflare_account_api_token_permission_groups_list.all[0].result : []
+  permission_groups = data.cloudflare_account_api_token_permission_groups_list.all.result
   permission_group_ids = {
     for scope in ["com.cloudflare.api.account", "com.cloudflare.api.account.zone", "com.cloudflare.edge.r2.bucket"] :
     scope => { for g in local.permission_groups : g.name => g.id... if contains(g.scopes, scope) }
@@ -25,7 +21,7 @@ locals {
   tfstate_bucket_resource = "com.cloudflare.edge.r2.bucket.${var.cloudflare_account_id}_default_${cloudflare_r2_bucket.tfstate.name}"
 
   # api_tokens に出てくるゾーン（ゾーン ID を引くため）
-  token_zones = toset(flatten([for t in values(local.api_tokens) : keys(t.zones)]))
+  token_zones = toset(flatten([for t in values(var.api_tokens) : keys(t.zones)]))
 
   r2_permission_groups = {
     write = "Workers R2 Storage Bucket Item Write"
@@ -43,14 +39,10 @@ locals {
 
 # token_rotation を変えると、このファイルのトークンをすべて作り直す（Secrets も新しい値で更新される）
 resource "terraform_data" "token_rotation" {
-  count = var.issue_credentials ? 1 : 0
-
   input = var.token_rotation
 }
 
 data "cloudflare_account_api_token_permission_groups_list" "all" {
-  count = var.issue_credentials ? 1 : 0
-
   account_id = var.cloudflare_account_id
 }
 
@@ -65,8 +57,6 @@ data "cloudflare_zone" "token" {
 # tfstate 用の R2 キー。<name>-tfstate バケットのオブジェクトの読み書きだけができる。
 # S3 の Access Key ID はトークンの ID、Secret Access Key はトークン値の SHA-256（docs/architecture.md）
 resource "cloudflare_account_token" "tfstate" {
-  count = var.issue_credentials ? 1 : 0
-
   account_id = var.cloudflare_account_id
   name       = "${var.name}-tfstate"
 
@@ -87,7 +77,7 @@ resource "cloudflare_account_token" "tfstate" {
 
 # Cloudflare API トークン（api_tokens）。<NAME>_CLOUDFLARE_API_TOKEN として書き込む
 resource "cloudflare_account_token" "api" {
-  for_each = local.api_tokens
+  for_each = var.api_tokens
 
   account_id = var.cloudflare_account_id
   name       = "${var.name}-${replace(each.key, "_", "-")}"
@@ -129,7 +119,7 @@ resource "cloudflare_account_token" "api" {
 # アプリ用バケット専用の R2 キー（r2_keys）。そのバケットのオブジェクトの読み書き（または読み取り）だけができる。
 # 広い権限のトークン（Workers R2 Storage Write はアカウント内の全バケットに効く）を、外部の依存が動くジョブに渡さないため（docs/decisions.md の決定 15）
 resource "cloudflare_account_token" "r2" {
-  for_each = local.r2_keys
+  for_each = var.r2_keys
 
   account_id = var.cloudflare_account_id
   name       = "${var.name}-r2-${replace(each.key, "_", "-")}"
