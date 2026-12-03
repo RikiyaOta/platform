@@ -54,3 +54,8 @@ removed {
 ### 既存の GitHub リポジトリ
 
 `import` ブロックにリポジトリ名を書いて取り込む。設定の差分が plan に出るので、それを見ながらコードを合わせる。`archive_on_destroy = true` と `prevent_destroy` は取り込んだ時点で付ける。
+
+マージ設定（許可するマージ方法、マージ後のブランチの自動削除など）は `ignore_changes` に入れているので、取り込んでも Terraform では変わらず、plan にも出ない（`modules/github-repository/main.tf`）。取り込んだあと、リポジトリの Settings → General → Pull Requests で、手でそろえる。
+
+- Allow merge commits / Allow squash merging / Allow rebase merging: すべてオン
+- Automatically delete head branches: オン
