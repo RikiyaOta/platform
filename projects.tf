@@ -72,12 +72,12 @@ module "kaidoki_cloudflare" {
   cloudflare_account_id = var.cloudflare_account_id
 
   api_tokens = {
-    # kaidoki の CI（Terraform と wrangler deploy）で使う
+    # Terraform の plan / apply だけで使う
     terraform = {
       account = [
         "Access: Apps Write",       # Access アプリケーション（ポリシーは書き換えられない。共有ポリシーを守るため）
-        "Workers Scripts Write",    # wrangler deploy、独自ドメインの割り当て
-        "Workers R2 Storage Write", # アプリ用バケット kaidoki-data の作成と読み出し（decisions 10）
+        "Workers Scripts Write",    # 独自ドメインの割り当て
+        "Workers R2 Storage Write", # アプリ用バケット kaidoki-data の作成（decisions 10）
       ]
       zones = {
         "rikiyaota.kyoto" = [
@@ -87,6 +87,18 @@ module "kaidoki_cloudflare" {
         ]
       }
     }
+
+    # deploy.yml の wrangler deploy だけで使う。外部の依存（npm）が動くジョブなので、Terraform 用の強い権限は渡さない（decisions 17）。
+    # wrangler.jsonc にルートや独自ドメインがないので、ゾーンの権限は要らない
+    deploy = {
+      account = ["Workers Scripts Write"]
+    }
+  }
+
+  r2_keys = {
+    # deploy.yml が site-data.json を取るときに使う（読み取りだけ）。
+    # アカウント全体に効く R2 の権限をデプロイのジョブに渡さないため（decisions 15）
+    deploy = { bucket = "kaidoki-data", access = "read" }
   }
 }
 
