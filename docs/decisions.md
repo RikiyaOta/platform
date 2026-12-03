@@ -144,7 +144,7 @@
 ## 17. Secret の名前に用途を入れ、鍵は用途ごとに発行する
 
 - **決定**:
-  - プロジェクトに書き込む Secret の名前を `<用途>_<サービス>_<種類>` にする（`TFSTATE_R2_ACCESS_KEY_ID`、`TERRAFORM_CLOUDFLARE_API_TOKEN`、`BACKUP_R2_ACCESS_KEY_ID` など）。ツールが読む環境変数の名前には、ワークフローで読み替える（[secrets](secrets.md#secret-の名前の付け方)）。
+  - プロジェクトに書き込む Secret と platform 自身の Secret の名前を `<用途>_<サービス>_<種類>` にする（`TFSTATE_R2_ACCESS_KEY_ID`、`TERRAFORM_CLOUDFLARE_API_TOKEN`、`BACKUP_R2_ACCESS_KEY_ID` など）。ツールが読む環境変数の名前には、ワークフローで読み替える（[secrets](secrets.md#secret-の名前の付け方)）。
   - Cloudflare API トークンは1プロジェクト1つではなく、`api_tokens`（名前 => 権限）で用途ごとに発行する。アプリ用バケットの R2 キーも `r2_keys` で同じ形にする。
 - **理由**:
   - `AWS_ACCESS_KEY_ID` や `CLOUDFLARE_API_TOKEN` はツールの既定の名前なので、何に使う鍵か、どれだけ強いかが名前から分からなかった。
@@ -154,6 +154,7 @@
   2. プロジェクトのワークフローを新しい名前に切り替える
   3. `legacy_secret_names` を変数ごと消し、古い名前の Secret を消す
   - 今後 Secret の名前を変えるときも、同じ順に進める。
+  - platform 自身の Environment Secrets（手動で管理する秘密）も、同じ付け方に変えた（`TFSTATE_R2_*`、`TERRAFORM_CLOUDFLARE_API_TOKEN`）。こちらは Terraform では書き込まないので、新しい名前の Secret を手で足し、ワークフローを切り替えてから、古い名前の Secret を手で消した。
 
 ## 今後の検討
 

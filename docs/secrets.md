@@ -20,16 +20,16 @@ Terraform で発行したトークンの値は tfstate に平文で入る。こ�
 
 | Secret 名 | 中身 | 権限 |
 | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | ブートストラップ用 Cloudflare トークン（メインアカウントのみ） | API トークンの編集（トークン発行用）、R2 の編集、ゾーン・DNS の編集、Access の編集など、platform で扱うもの全部 |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `platform-tfstate` 用の R2 キー（platform アカウント） | `platform-tfstate` の読み書き |
+| `TERRAFORM_CLOUDFLARE_API_TOKEN` | ブートストラップ用 Cloudflare トークン（メインアカウントのみ） | API トークンの編集（トークン発行用）、R2 の編集、ゾーン・DNS の編集、Access の編集など、platform で扱うもの全部 |
+| `TFSTATE_R2_ACCESS_KEY_ID` / `TFSTATE_R2_SECRET_ACCESS_KEY` | `platform-tfstate` 用の R2 キー（platform アカウント） | `platform-tfstate` の読み書き |
 | `GH_ADMIN_TOKEN` | GitHub の fine-grained PAT（Repository access: All repositories） | Administration（Read and write）、Environments（Read and write）、Secrets（Read and write）、Variables（Read and write）、Metadata（Read-only）。Contents は付けない |
 
 ### Environment `platform-plan`（plan 用。読み取り専用）
 
 | Secret 名 | 中身 | 権限 |
 | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | 読み取り専用 Cloudflare トークン（メインアカウントのみ） | platform で扱うものの読み取りのみ |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `platform-tfstate` 用の R2 キー（platform アカウント） | `platform-tfstate` の読み取りのみ（plan は `-lock=false` で実行する） |
+| `TERRAFORM_CLOUDFLARE_API_TOKEN` | 読み取り専用 Cloudflare トークン（メインアカウントのみ） | platform で扱うものの読み取りのみ |
+| `TFSTATE_R2_ACCESS_KEY_ID` / `TFSTATE_R2_SECRET_ACCESS_KEY` | `platform-tfstate` 用の R2 キー（platform アカウント） | `platform-tfstate` の読み取りのみ（plan は `-lock=false` で実行する） |
 | `GH_READ_TOKEN` | GitHub の fine-grained PAT（Repository access: All repositories） | 管理対象リポジトリの読み取りのみ。Administration、Environments、Secrets、Variables、Metadata をすべて Read-only（plan でリポジトリ・ruleset・Environment・Secrets の状態を読むため） |
 
 `GH_ADMIN_TOKEN` の補足:
@@ -37,6 +37,8 @@ Terraform で発行したトークンの値は tfstate に平文で入る。こ�
 - Repository access を All repositories にするのは、新しいリポジトリを作るため。
 - Environments の権限は、プロジェクトのリポジトリに main 限定の Environment を作り、そこにプロジェクト用トークンを書き込むために付ける。リポジトリ全体の Actions Secrets に置くと、main 以外のブランチのワークフローからも読めてしまうため。
 - Contents の権限は付けない。各プロジェクトにファイルを配るようになったら追加する。
+
+Secret の名前は、プロジェクトと同じ付け方にそろえている（[Secret の名前の付け方](#secret-の名前の付け方)）。`platform-plan` と `platform-apply` で同じ名前を使い、どちらの Environment かで権限が変わる。GitHub の PAT（`GH_ADMIN_TOKEN` / `GH_READ_TOKEN`）は、権限が違うことが名前から分かるよう、別の名前のままにしている。
 
 plan 用を読み取り専用に分けておけば、万一 PR のコードが悪さをしても、トークンの新規発行やリソースの削除まではできない。ただし state は読めてしまう（＝プロジェクト用トークンは見える）ので、plan 前の差分確認は省略しない。
 
