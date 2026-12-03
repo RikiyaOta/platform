@@ -57,6 +57,7 @@ resource "github_repository" "this" {
 # main のブランチ保護
 # - 直接 push・force push・削除を禁止し、PR を必須にする
 # - マージには1件以上の承認が必要（AI 用の GitHub App は自分の PR を承認できない）
+# - required_status_checks に書いた CI のジョブが成功していないとマージできない
 # - リポジトリの管理者（本人）は、PR のマージに限って承認なしでマージできる。自分の PR は自分で承認できないため。
 #   直接 push は管理者でもできない（bypass_mode = "pull_request"）。自作の AI 用 App は Administration 権限を
 #   持たないので、バイパスできない（docs/decisions.md の決定 14）
@@ -86,6 +87,20 @@ resource "github_repository_ruleset" "main" {
     pull_request {
       allowed_merge_methods           = ["merge", "squash"]
       required_approving_review_count = 1
+    }
+
+    # マージ前に成功が必要な CI のジョブ（required_status_checks）。指定がなければ付けない
+    dynamic "required_status_checks" {
+      for_each = length(var.required_status_checks) == 0 ? [] : [1]
+      content {
+        dynamic "required_check" {
+          for_each = var.required_status_checks
+          content {
+            context        = required_check.value
+            integration_id = 15368 # GitHub Actions。他のアプリのチェックで満たせないようにする
+          }
+        }
+      }
     }
   }
 
