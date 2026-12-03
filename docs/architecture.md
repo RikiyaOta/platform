@@ -125,7 +125,7 @@ module "example_cli_github" {
 | リソース | 内容 |
 | --- | --- |
 | GitHub リポジトリ | `archive_on_destroy = true` と `prevent_destroy` を必ず付ける |
-| ブランチ保護 | main への直接 push 禁止、マージに1件以上の承認。管理者（本人）は PR のマージに限って承認なしでマージできる |
+| ブランチ保護 | main への直接 push 禁止、マージに1件以上の承認。`required_status_checks` に書いた CI のジョブ（GitHub Actions のチェック）の成功。管理者（本人）は PR のマージに限って承認なしでマージできる |
 | GitHub Environment | main ブランチ限定。`environment_secrets` / `environment_variables` で渡した値を書き込む |
 
 `cloudflare-project` が作るもの:

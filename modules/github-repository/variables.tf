@@ -24,6 +24,17 @@ variable "visibility" {
   }
 }
 
+variable "required_status_checks" {
+  description = "main へのマージ前に成功が必要な、GitHub Actions のジョブ名（チェック名）。例: [\"check\"]"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = length(var.required_status_checks) == length(distinct(var.required_status_checks))
+    error_message = "required_status_checks に同じ名前を2回書かないこと。"
+  }
+}
+
 variable "environment" {
   description = "鍵を書き込む Environment の名前。main ブランチのワークフローからだけ使える"
   type        = string
