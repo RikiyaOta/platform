@@ -133,3 +133,16 @@ module "nostr_backup_cloudflare" {
     backup = { bucket = "nostr-backup-data", access = "write" }
   }
 }
+
+# デプロイ用のトークンは、今のところリポジトリの Actions Secrets に手動で置いたものを使っている
+module "homepage_github" {
+  source = "./modules/github-repository"
+
+  name         = "homepage"
+  description  = "RikiyaOtaのホームページ"
+  homepage_url = "https://rikiyaota.kyoto"
+  visibility   = "public"
+
+  # ci.yml のジョブ（name で指定したもの）
+  required_status_checks = ["Pinact, Typecheck, Test & Bundle"]
+}

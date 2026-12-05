@@ -13,6 +13,12 @@ variable "description" {
   type        = string
 }
 
+variable "homepage_url" {
+  description = "リポジトリの About に出す URL。null なら設定しない"
+  type        = string
+  default     = null
+}
+
 variable "visibility" {
   description = "public か private"
   type        = string
