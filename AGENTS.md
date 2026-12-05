@@ -26,6 +26,7 @@
 ## ツールと action の管理
 
 - **ツールは mise で管理する。** バージョンは `mise.toml` で固定し、変えたら `mise lock --platform linux-x64` で `mise.lock` を更新する。
+- **公開から 3 日たっていないバージョンは選ばない。** ツールは `mise.toml` の `minimum_release_age` で mise が弾く。action は `gh actions-lock` が新しいタグに注意（`fresh-tag`）を出すだけで止めないので、リリース日を自分で確かめる。
 - **action を追加・変更したら `gh actions-lock` を実行して、`.github/workflows/actions.lock` を更新する。** ワークフローには action をタグで書き、コミット SHA は書かない。ただし AI は `.github/` を push できないので、変更はコミットまでにして、push は本人に依頼する。
 
 ## PR の書き方
