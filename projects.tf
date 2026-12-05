@@ -134,7 +134,6 @@ module "nostr_backup_cloudflare" {
   }
 }
 
-# Cloudflare のリソースは Worker だけで、Terraform を持たないので、GitHub リポジトリだけを管理する。
 # デプロイ用のトークンは、今のところリポジトリの Actions Secrets に手動で置いたものを使っている
 module "homepage_github" {
   source = "./modules/github-repository"

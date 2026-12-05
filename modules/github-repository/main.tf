@@ -1,8 +1,7 @@
 # プロジェクトの GitHub リポジトリ
 resource "github_repository" "this" {
-  name        = var.name
-  description = var.description
-  # リポジトリの About に出る URL。null なら設定しない
+  name         = var.name
+  description  = var.description
   homepage_url = var.homepage_url
   visibility   = var.visibility
 
