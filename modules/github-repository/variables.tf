@@ -50,7 +50,7 @@ variable "environment" {
 variable "environment_secrets" {
   description = <<-EOT
     Environment に書き込む Secrets（名前 => 値）。
-    Cloudflare を使うプロジェクトは、cloudflare-project モジュールの environment_secrets をそのまま渡す。
+    Cloudflare を使うプロジェクトは、cloudflare-credentials（と cloudflare-tfstate）モジュールの environment_secrets を渡す。
     名前は plan の時点で決まっている必要がある（for_each のキーに使うため）。
   EOT
   type        = map(string)
@@ -61,7 +61,7 @@ variable "environment_secrets" {
 variable "environment_variables" {
   description = <<-EOT
     Environment に書き込む、秘密でない値（名前 => 値）。
-    Cloudflare を使うプロジェクトは、cloudflare-project モジュールの environment_variables（CLOUDFLARE_ACCOUNT_ID）を含める。
+    Cloudflare を使うプロジェクトは、cloudflare-credentials（と cloudflare-tfstate）モジュールの environment_variables（CLOUDFLARE_ACCOUNT_ID）を含める。
     共有の Access ポリシーの ID などもここで渡す。
   EOT
   type        = map(string)

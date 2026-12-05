@@ -1,6 +1,8 @@
 # プロジェクトごとに、必要なモジュールだけを使う（docs/architecture.md）
 # - github-repository:  リポジトリ、ブランチ保護、Environment と Secrets/Variables
-# - cloudflare-project: tfstate 用バケット、プロジェクト用の鍵。鍵は github-repository に渡して Environment に書き込む
+# - cloudflare-tfstate:     tfstate 用バケットと、その R2 キー。プロジェクトが Terraform を持つときだけ
+# - cloudflare-credentials: プロジェクト用の鍵（Cloudflare API トークン、アプリ用バケットの R2 キー）
+# 鍵は github-repository に渡して Environment に書き込む
 
 module "rss_news_site_github" {
   source = "./modules/github-repository"
@@ -12,12 +14,25 @@ module "rss_news_site_github" {
   # ci.yml のジョブ
   required_status_checks = ["check", "e2e"]
 
-  environment_secrets   = module.rss_news_site_cloudflare.environment_secrets
-  environment_variables = module.rss_news_site_cloudflare.environment_variables
+  environment_secrets = merge(
+    module.rss_news_site_tfstate.environment_secrets,
+    module.rss_news_site_cloudflare.environment_secrets,
+  )
+  environment_variables = merge(
+    module.rss_news_site_tfstate.environment_variables,
+    module.rss_news_site_cloudflare.environment_variables,
+  )
+}
+
+module "rss_news_site_tfstate" {
+  source = "./modules/cloudflare-tfstate"
+
+  name                  = "rss-news-site"
+  cloudflare_account_id = var.cloudflare_account_id
 }
 
 module "rss_news_site_cloudflare" {
-  source = "./modules/cloudflare-project"
+  source = "./modules/cloudflare-credentials"
 
   name                  = "rss-news-site"
   cloudflare_account_id = var.cloudflare_account_id
@@ -58,15 +73,29 @@ module "kaidoki_github" {
   description = "近所のスーパーのチラシを解析して自分用オススメ情報を教えるシステム。"
   visibility  = "public"
 
-  environment_secrets = module.kaidoki_cloudflare.environment_secrets
-  environment_variables = merge(module.kaidoki_cloudflare.environment_variables, {
-    # kaidoki の Access アプリケーションが参照する共有ポリシー（access.tf）
-    ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id
-  })
+  environment_secrets = merge(
+    module.kaidoki_tfstate.environment_secrets,
+    module.kaidoki_cloudflare.environment_secrets,
+  )
+  environment_variables = merge(
+    module.kaidoki_tfstate.environment_variables,
+    module.kaidoki_cloudflare.environment_variables,
+    {
+      # kaidoki の Access アプリケーションが参照する共有ポリシー（access.tf）
+      ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id
+    },
+  )
+}
+
+module "kaidoki_tfstate" {
+  source = "./modules/cloudflare-tfstate"
+
+  name                  = "kaidoki"
+  cloudflare_account_id = var.cloudflare_account_id
 }
 
 module "kaidoki_cloudflare" {
-  source = "./modules/cloudflare-project"
+  source = "./modules/cloudflare-credentials"
 
   name                  = "kaidoki"
   cloudflare_account_id = var.cloudflare_account_id
@@ -109,12 +138,25 @@ module "nostr_backup_github" {
   description = "Nostr の自分のイベントを外部リレーから R2 にバックアップする"
   visibility  = "public"
 
-  environment_secrets   = module.nostr_backup_cloudflare.environment_secrets
-  environment_variables = module.nostr_backup_cloudflare.environment_variables
+  environment_secrets = merge(
+    module.nostr_backup_tfstate.environment_secrets,
+    module.nostr_backup_cloudflare.environment_secrets,
+  )
+  environment_variables = merge(
+    module.nostr_backup_tfstate.environment_variables,
+    module.nostr_backup_cloudflare.environment_variables,
+  )
+}
+
+module "nostr_backup_tfstate" {
+  source = "./modules/cloudflare-tfstate"
+
+  name                  = "nostr-backup"
+  cloudflare_account_id = var.cloudflare_account_id
 }
 
 module "nostr_backup_cloudflare" {
-  source = "./modules/cloudflare-project"
+  source = "./modules/cloudflare-credentials"
 
   name                  = "nostr-backup"
   cloudflare_account_id = var.cloudflare_account_id

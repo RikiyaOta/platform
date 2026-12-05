@@ -140,6 +140,7 @@
 - **注意**:
   - 「`app_r2_keys`（今の `r2_keys`）を使うにはリポジトリが必要」のような、モジュールをまたぐ確認はできなくなった。output を `github-repository` に渡すのはルールで守る（AGENTS.md）。
   - 移行は `moved` ブロックで state だけを移した（リソースは作り直していない）。
+  - `cloudflare-project` は、のちに `cloudflare-tfstate` と `cloudflare-credentials` に分けた（[18](#18-cloudflare-のモジュールを-tfstate-と鍵で分ける)）。
 
 ## 17. Secret の名前に用途を入れ、鍵は用途ごとに発行する
 
@@ -155,6 +156,18 @@
   3. `legacy_secret_names` を変数ごと消し、古い名前の Secret を消す
   - 今後 Secret の名前を変えるときも、同じ順に進める。
   - platform 自身の Environment Secrets（手動で管理する秘密）も、同じ付け方に変えた（`TFSTATE_R2_*`、`TERRAFORM_CLOUDFLARE_API_TOKEN`）。こちらは Terraform では書き込まないので、新しい名前の Secret を手で足し、ワークフローを切り替えてから、古い名前の Secret を手で消した。
+
+## 18. Cloudflare のモジュールを tfstate と鍵で分ける
+
+- **決定**: `modules/cloudflare-project` を、`modules/cloudflare-tfstate`（tfstate 用バケットと、その R2 キー）と `modules/cloudflare-credentials`（`api_tokens`、`r2_keys`）に分ける。Terraform を持つプロジェクトだけが `cloudflare-tfstate` を使う。
+- **理由**:
+  - Worker を wrangler だけでデプロイし、Terraform を持たないプロジェクト（homepage）が出てきた。鍵（`deploy` トークン）は要るが、tfstate 用バケットは要らない。
+  - 「Terraform を持つか」をフラグで切り替える案もあったが、フラグが増えるとモジュールの中の条件が複雑になる。[16](#16-github-と-cloudflare-でモジュールを分ける) と同じく、必要なモジュールを選んで使う形にした。
+- **注意**:
+  - `token_rotation` はモジュールごとになった。tfstate 用の R2 キーと、ほかの鍵を別々に作り直せる。
+  - 権限グループの ID を引く data source は、両方のモジュールにある（数行の重複は受け入れる）。
+  - 既存のバケット名に合わせるための `tfstate_bucket_name` は、使っているプロジェクトがなかったので消した。バケット名は常に `<name>-tfstate`。
+  - 移行は root の `moved` ブロックで state だけを移した（リソースは作り直していない）。`cloudflare-tfstate` の `terraform_data.token_rotation` は新しく作られるが、作られただけでは `replace_triggered_by` は動かない。
 
 ## 今後の検討
 

@@ -71,7 +71,7 @@ platform がプロジェクトのリポジトリの Environment（main ブラン
 
 | Secret 名 | 中身 |
 | --- | --- |
-| `TFSTATE_R2_ACCESS_KEY_ID` / `TFSTATE_R2_SECRET_ACCESS_KEY` | `<project>-tfstate` だけを読み書きできる R2 キー（Terraform の backend 用） |
+| `TFSTATE_R2_ACCESS_KEY_ID` / `TFSTATE_R2_SECRET_ACCESS_KEY` | `<project>-tfstate` だけを読み書きできる R2 キー（Terraform の backend 用。Terraform を持つプロジェクトだけ） |
 | `<NAME>_CLOUDFLARE_API_TOKEN` | `api_tokens` に書いた、用途ごとの Cloudflare トークン（最小権限）。例: `TERRAFORM_CLOUDFLARE_API_TOKEN`（plan / apply）、`DEPLOY_CLOUDFLARE_API_TOKEN`（wrangler deploy） |
 | `<NAME>_R2_ACCESS_KEY_ID` / `<NAME>_R2_SECRET_ACCESS_KEY` | `r2_keys` に書いたアプリ用バケットだけを読み書き（または読み取り）できる R2 キー（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
 
@@ -102,5 +102,7 @@ platform がプロジェクトのリポジトリの Environment（main ブラン
 ## ローテーション
 
 - 自動発行のトークン: 有効期限は付けない。期限切れで CI が止まるのを避けるため。鍵は main 限定の Environment と platform の state にしか置かず、人が扱わないので、期限より置き場所の制限とレビューで守る。
-  - 漏れた疑いがあるときや作り直したいときは、そのプロジェクトの `token_rotation` を上げる PR を作る。マージすると、tfstate 用の R2 キー、`api_tokens` のトークン、`r2_keys` のキーがすべて作り直され、Secrets も新しい値で更新される（`replace_triggered_by`）。古いトークンは apply で削除される。
+  - 漏れた疑いがあるときや作り直したいときは、`token_rotation` を上げる PR を作る。マージすると、鍵が作り直され、Secrets も新しい値で更新される（`replace_triggered_by`）。古いトークンは apply で削除される。
+    - `<project>_cloudflare`（`cloudflare-credentials`）の `token_rotation`: `api_tokens` のトークンと `r2_keys` のキーをすべて作り直す
+    - `<project>_tfstate`（`cloudflare-tfstate`）の `token_rotation`: tfstate 用の R2 キーを作り直す
 - 手動管理の秘密: 作り直したら Bitwarden と GitHub の Environment Secrets の両方を更新する。

@@ -140,7 +140,7 @@ resource "github_actions_environment_variable" "this" {
   value         = each.value
 }
 
-# 鍵（cloudflare-project モジュールの environment_secrets など）。
+# 鍵（cloudflare-credentials / cloudflare-tfstate モジュールの environment_secrets など）。
 # sensitive な値は for_each に使えないので、名前だけを外して回す（名前は秘密ではない）
 resource "github_actions_environment_secret" "this" {
   for_each = nonsensitive(toset(keys(var.environment_secrets)))

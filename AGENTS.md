@@ -39,8 +39,8 @@
 
 必要なモジュールを選んで `projects.tf` に追加する。モジュールが作るものと書き方は [docs/architecture.md](docs/architecture.md#プロジェクト1つあたりに-platform-が作るもの) を参照。
 
-- GitHub リポジトリを作るなら `modules/github-repository`、Cloudflare を使うなら `modules/cloudflare-project` を使う。
-- `cloudflare-project` の output（`environment_secrets` / `environment_variables`）は、同じプロジェクトの `github-repository` にだけ渡す。
+- GitHub リポジトリを作るなら `modules/github-repository`、Cloudflare の鍵が要るなら `modules/cloudflare-credentials`、プロジェクトが Terraform を持つなら `modules/cloudflare-tfstate` を使う。
+- `cloudflare-credentials` と `cloudflare-tfstate` の output（`environment_secrets` / `environment_variables`）は、同じプロジェクトの `github-repository` にだけ渡す。
 
 ## 既存リソースを取り込むとき
 
