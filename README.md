@@ -28,7 +28,8 @@ AI がコードを書いて PR を作成
 ```
 
 - Terraform などのツールは [mise](https://mise.jdx.dev/) で管理する。バージョンは `mise.toml`、チェックサムは `mise.lock` に記録し、CI も同じものを入れる。
-- ワークフローで使う action は `.github/workflows/actions.lock` で固定する（`gh actions-lock` で生成）。更新は Dependabot が週1回 PR を作る。
+- ワークフローで使う action は `.github/workflows/actions.lock` で固定する（`gh actions-lock` で生成）。
+- ツールと action は自動では更新しない（Dependabot も Renovate も入れない）。必要なときに手で更新し、公開から 3 日たっていないバージョンは選ばない（ツールは `mise.toml` の `minimum_release_age` で強制される）。
 
 詳細は [docs/workflow.md](docs/workflow.md)。
 
