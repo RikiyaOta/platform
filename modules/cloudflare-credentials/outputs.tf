@@ -4,12 +4,8 @@
 locals {
   # Secret の名前は <用途>_<サービス>_<種類>（docs/secrets.md）
   environment_secrets = merge(
-    # tfstate 用の R2 キー（S3 互換の認証情報）。S3 の Access Key ID はトークンの ID、Secret Access Key はトークン値の SHA-256（docs/architecture.md）
-    {
-      TFSTATE_R2_ACCESS_KEY_ID     = cloudflare_account_token.tfstate.id
-      TFSTATE_R2_SECRET_ACCESS_KEY = sha256(cloudflare_account_token.tfstate.value)
-    },
     { for k, t in cloudflare_account_token.api : "${upper(k)}_CLOUDFLARE_API_TOKEN" => t.value },
+    # アプリ用バケットの R2 キー（S3 互換の認証情報）。S3 の Access Key ID はトークンの ID、Secret Access Key はトークン値の SHA-256（docs/architecture.md）
     { for k, t in cloudflare_account_token.r2 : "${upper(k)}_R2_ACCESS_KEY_ID" => t.id },
     { for k, t in cloudflare_account_token.r2 : "${upper(k)}_R2_SECRET_ACCESS_KEY" => sha256(t.value) },
   )

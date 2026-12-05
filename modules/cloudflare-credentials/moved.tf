@@ -6,8 +6,3 @@ moved {
   from = terraform_data.token_rotation[0]
   to   = terraform_data.token_rotation
 }
-
-moved {
-  from = cloudflare_account_token.tfstate[0]
-  to   = cloudflare_account_token.tfstate
-}

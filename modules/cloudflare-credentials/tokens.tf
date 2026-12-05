@@ -1,7 +1,8 @@
 # プロジェクト用の鍵。すべてメインアカウントのアカウントトークンとして発行する（AGENTS.md）。
 # 有効期限は付けない。作り直すときは token_rotation を上げる（docs/secrets.md の「ローテーション」）。
 #
-# - tfstate:  tfstate 用の R2 キー（常に1つ）
+# tfstate 用の R2 キーは cloudflare-tfstate モジュールが発行する。
+#
 # - api[*]:   Cloudflare API トークン（api_tokens。名前 => 権限）
 # - r2[*]:    アプリ用バケット専用の R2 キー（r2_keys。名前 => バケット）
 
@@ -16,9 +17,6 @@ locals {
   }
 
   account_resource = "com.cloudflare.api.account.${var.cloudflare_account_id}"
-
-  # R2 のバケット単位の権限で使うリソース名（jurisdiction は default）
-  tfstate_bucket_resource = "com.cloudflare.edge.r2.bucket.${var.cloudflare_account_id}_default_${cloudflare_r2_bucket.tfstate.name}"
 
   # api_tokens に出てくるゾーン（ゾーン ID を引くため）
   token_zones = toset(flatten([for t in values(var.api_tokens) : keys(t.zones)]))
@@ -51,27 +49,6 @@ data "cloudflare_zone" "token" {
 
   filter = {
     name = each.key
-  }
-}
-
-# tfstate 用の R2 キー。<name>-tfstate バケットのオブジェクトの読み書きだけができる。
-# S3 の Access Key ID はトークンの ID、Secret Access Key はトークン値の SHA-256（docs/architecture.md）
-resource "cloudflare_account_token" "tfstate" {
-  account_id = var.cloudflare_account_id
-  name       = "${var.name}-tfstate"
-
-  policies = [{
-    effect = "allow"
-    permission_groups = [{
-      id = one(local.permission_group_ids["com.cloudflare.edge.r2.bucket"]["Workers R2 Storage Bucket Item Write"])
-    }]
-    resources = jsonencode({
-      (local.tfstate_bucket_resource) = "*"
-    })
-  }]
-
-  lifecycle {
-    replace_triggered_by = [terraform_data.token_rotation]
   }
 }
 

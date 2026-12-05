@@ -50,14 +50,15 @@ Cloudflare Access は、ログイン方法（IdP）、チームドメイン、�
 
 ## プロジェクト1つあたりに platform が作るもの
 
-プロジェクトは、必要なモジュールを選んで `projects.tf` に追加して作る。GitHub と Cloudflare で別のモジュールに分けているので、GitHub だけで完結するプロジェクトは Cloudflare のリソースを持たない（[decisions](decisions.md#16-github-と-cloudflare-でモジュールを分ける)）。
+プロジェクトは、必要なモジュールを選んで `projects.tf` に追加して作る。GitHub と Cloudflare で別のモジュールに分けているので、GitHub だけで完結するプロジェクトは Cloudflare のリソースを持たない（[decisions](decisions.md#16-github-と-cloudflare-でモジュールを分ける)）。Cloudflare も、tfstate と鍵で別のモジュールに分けているので、Terraform を持たないプロジェクト（wrangler だけでデプロイするものなど）は tfstate 用バケットを持たない（[decisions](decisions.md#18-cloudflare-のモジュールを-tfstate-と鍵で分ける)）。
 
 | モジュール | 作るもの | 使うプロジェクト |
 | --- | --- | --- |
 | `modules/github-repository` | リポジトリ、ブランチ保護、Environment と、その Secrets / Variables | ほぼすべて |
-| `modules/cloudflare-project` | tfstate 用バケット、プロジェクト用の鍵（tfstate 用の R2 キー、用途ごとの Cloudflare API トークン、アプリ用バケットの R2 キー） | Cloudflare を使うものだけ |
+| `modules/cloudflare-tfstate` | tfstate 用バケットと、そのバケットだけに届く R2 キー | Terraform を持つものだけ |
+| `modules/cloudflare-credentials` | プロジェクト用の鍵（用途ごとの Cloudflare API トークン、アプリ用バケットの R2 キー） | Cloudflare を使うものだけ |
 
-`cloudflare-project` は鍵を作るだけで、GitHub には書き込まない。発行した鍵は output の `environment_secrets`（と `environment_variables`）で返すので、root で `github-repository` に渡して Environment に書き込む。
+`cloudflare-tfstate` と `cloudflare-credentials` は鍵を作るだけで、GitHub には書き込まない。発行した鍵は output の `environment_secrets`（と `environment_variables`）で返すので、root で `github-repository` に渡して Environment に書き込む。
 
 ```hcl
 module "example_app_github" {
@@ -65,14 +66,28 @@ module "example_app_github" {
   name        = "example-app"
   description = "..."
 
-  environment_secrets   = module.example_app_cloudflare.environment_secrets
-  environment_variables = merge(module.example_app_cloudflare.environment_variables, {
-    ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id # 必要なときだけ
-  })
+  environment_secrets = merge(
+    module.example_app_tfstate.environment_secrets,
+    module.example_app_cloudflare.environment_secrets,
+  )
+  environment_variables = merge(
+    module.example_app_tfstate.environment_variables,
+    module.example_app_cloudflare.environment_variables,
+    {
+      ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id # 必要なときだけ
+    },
+  )
+}
+
+# プロジェクトが Terraform を持つときだけ
+module "example_app_tfstate" {
+  source                = "./modules/cloudflare-tfstate"
+  name                  = "example-app"
+  cloudflare_account_id = var.cloudflare_account_id
 }
 
 module "example_app_cloudflare" {
-  source                = "./modules/cloudflare-project"
+  source                = "./modules/cloudflare-credentials"
   name                  = "example-app"
   cloudflare_account_id = var.cloudflare_account_id
 
@@ -95,6 +110,26 @@ module "example_app_cloudflare" {
   token_rotation = 0
 }
 
+# Terraform を持たず、wrangler だけでデプロイするプロジェクト
+module "example_site_github" {
+  source      = "./modules/github-repository"
+  name        = "example-site"
+  description = "..."
+
+  environment_secrets   = module.example_site_cloudflare.environment_secrets
+  environment_variables = module.example_site_cloudflare.environment_variables
+}
+
+module "example_site_cloudflare" {
+  source                = "./modules/cloudflare-credentials"
+  name                  = "example-site"
+  cloudflare_account_id = var.cloudflare_account_id
+
+  api_tokens = {
+    deploy = { account = ["Workers Scripts Write"] }
+  }
+}
+
 # GitHub だけで完結するプロジェクト
 module "example_cli_github" {
   source      = "./modules/github-repository"
@@ -103,21 +138,21 @@ module "example_cli_github" {
 }
 ```
 
-- module のラベルは `<project>_github` / `<project>_cloudflare` にする。
-- `cloudflare-project` の output は、同じプロジェクトの `github-repository` にだけ渡す（ほかのプロジェクトに渡さない）。
+- module のラベルは `<project>_github` / `<project>_tfstate` / `<project>_cloudflare` にする（`<project>_cloudflare` が `cloudflare-credentials`）。
+- `cloudflare-tfstate` と `cloudflare-credentials` の output は、同じプロジェクトの `github-repository` にだけ渡す（ほかのプロジェクトに渡さない）。両方を使うときは `merge()` でまとめて渡す（名前はぶつからない）。
 - 鍵は、リポジトリ全体の Actions Secrets ではなく、Environment（既定の名前は `production`）に書き込む。Environment は main ブランチのワークフローからしか使えないようにするので、PR のブランチや AI が push したブランチのワークフローからは鍵を読めない。
-- `cloudflare-project` から Environment に書き込まれる Secrets と Variables:
+- `cloudflare-tfstate` と `cloudflare-credentials` から Environment に書き込まれる Secrets と Variables:
 
   | 種類 | 名前 | 中身 |
   | --- | --- | --- |
-  | Secret | `TFSTATE_R2_ACCESS_KEY_ID` / `TFSTATE_R2_SECRET_ACCESS_KEY` | `<name>-tfstate` だけを読み書きできる R2 キー |
+  | Secret | `TFSTATE_R2_ACCESS_KEY_ID` / `TFSTATE_R2_SECRET_ACCESS_KEY` | `<name>-tfstate` だけを読み書きできる R2 キー（`cloudflare-tfstate`） |
   | Secret | `<NAME>_CLOUDFLARE_API_TOKEN` | `api_tokens` に書いた権限を持つトークン（例: `TERRAFORM_CLOUDFLARE_API_TOKEN`、`DEPLOY_CLOUDFLARE_API_TOKEN`） |
   | Secret | `<NAME>_R2_ACCESS_KEY_ID` / `<NAME>_R2_SECRET_ACCESS_KEY` | `r2_keys` に書いたアプリ用バケットだけに届く R2 キー |
 
   `<NAME>` は名前を大文字にしたもの。名前の付け方は [secrets](secrets.md#secret-の名前の付け方)。
-  | Variable | `CLOUDFLARE_ACCOUNT_ID` | メインアカウントのアカウント ID |
+  | Variable | `CLOUDFLARE_ACCOUNT_ID` | メインアカウントのアカウント ID（両方のモジュールが同じ値を返す） |
 
-- トークンを作れる権限などを `api_tokens` に書くと、plan がエラーになる（`modules/cloudflare-project/tokens.tf` の precondition）。
+- トークンを作れる権限などを `api_tokens` に書くと、plan がエラーになる（`modules/cloudflare-credentials/tokens.tf` の precondition）。
 
 `github-repository` が作るもの:
 
@@ -127,12 +162,17 @@ module "example_cli_github" {
 | ブランチ保護 | main への直接 push 禁止、マージに1件以上の承認。`required_status_checks` に書いた CI のジョブ（GitHub Actions のチェック）の成功。管理者（本人）は PR のマージに限って承認なしでマージできる |
 | GitHub Environment | main ブランチ限定。`environment_secrets` / `environment_variables` で渡した値を書き込む |
 
-`cloudflare-project` が作るもの:
+`cloudflare-tfstate` が作るもの:
 
 | リソース | 内容 |
 | --- | --- |
 | R2 バケット `<name>-tfstate` | そのプロジェクトの tfstate 専用 |
 | R2 用トークン | `<name>-tfstate` バケットだけを読み書きできる |
+
+`cloudflare-credentials` が作るもの:
+
+| リソース | 内容 |
+| --- | --- |
 | Cloudflare API トークン（`api_tokens`） | 用途ごとに1つ。そのプロジェクトのリソースだけを触れる最小権限 |
 | アプリ用バケットの R2 キー（`r2_keys`） | 指定したアプリ用バケットのオブジェクトだけを読み書き（または読み取り）できる。広い権限のトークンを渡したくないジョブ用（[decisions](decisions.md#15-アプリ用バケットのキーは-platform-で発行する)） |
 

@@ -13,12 +13,6 @@ variable "cloudflare_account_id" {
   type        = string
 }
 
-variable "tfstate_bucket_name" {
-  description = "tfstate 用バケットの名前。null なら \"<name>-tfstate\"。既存のバケットを取り込むときに、名前を合わせるために使う"
-  type        = string
-  default     = null
-}
-
 variable "api_tokens" {
   description = <<-EOT
     Cloudflare API トークン（名前 => 権限）。Environment に <NAME>_CLOUDFLARE_API_TOKEN として書き込む（<NAME> は名前を大文字にしたもの）。
@@ -81,15 +75,15 @@ variable "r2_keys" {
     error_message = "r2_keys の bucket は、このプロジェクトのバケット（\"<name>-\" で始まるもの）にすること（decisions 11）。"
   }
 
-  # tfstate 用のバケットには、tfstate 用の R2 キーがすでにある。アプリのジョブに state を触らせない
+  # tfstate 用のバケット（cloudflare-tfstate モジュールが作る）には、専用の R2 キーがすでにある。アプリのジョブに state を触らせない
   validation {
-    condition     = alltrue([for v in values(var.r2_keys) : v.bucket != coalesce(var.tfstate_bucket_name, "${var.name}-tfstate")])
+    condition     = alltrue([for v in values(var.r2_keys) : v.bucket != "${var.name}-tfstate"])
     error_message = "r2_keys の bucket に tfstate 用のバケットは指定できない。"
   }
 }
 
 variable "token_rotation" {
-  description = "プロジェクト用の鍵（tfstate 用の R2 キー、api_tokens、r2_keys）の世代。値を変えるとすべて作り直す。トークンは無期限なので、漏れた疑いがあるときに上げる"
+  description = "プロジェクト用の鍵（api_tokens、r2_keys）の世代。値を変えるとすべて作り直す。tfstate 用の R2 キーは cloudflare-tfstate モジュールの token_rotation で作り直す。トークンは無期限なので、漏れた疑いがあるときに上げる"
   type        = number
   default     = 0
 }
