@@ -2,7 +2,9 @@
 resource "github_repository" "this" {
   name        = var.name
   description = var.description
-  visibility  = var.visibility
+  # リポジトリの About に出る URL。null なら設定しない
+  homepage_url = var.homepage_url
+  visibility   = var.visibility
 
   has_issues      = true
   has_projects    = false
