@@ -27,7 +27,7 @@ jobs:
 
       # mise.lock と食い違っていれば、ここで失敗する（mise.toml で locked = true にしている）
       # キャッシュは使わない（PR のコードが動くジョブと apply でキャッシュを共有しないため）
-      - uses: jdx/mise-action@v5.3.0
+      - uses: jdx/mise-action@v5.5.0
         with:
           cache: false
 
