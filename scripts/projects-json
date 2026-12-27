@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# projects.yaml を JSON にして標準出力に出す。
+# apply と同じ解釈になるように、別の YAML ライブラリではなく Terraform の yamldecode を使う。
+# 使い方: scripts/projects-json <YAML ファイル>
+set -euo pipefail
+
+dir="$(mktemp -d)"
+trap 'rm -rf "${dir}"' EXIT
+cp "$1" "${dir}/projects.yaml"
+# 設定のない空のディレクトリで評価するので、state にも provider にも触らない
+encoded="$(echo 'base64encode(jsonencode(yamldecode(file("projects.yaml"))))' | terraform -chdir="${dir}" console)"
+tr -d '"' <<<"${encoded}" | base64 -d

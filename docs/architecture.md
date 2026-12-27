@@ -50,61 +50,47 @@ Cloudflare Access は、ログイン方法（IdP）、チームドメイン、�
 
 ## プロジェクト1つあたりに platform が作るもの
 
-プロジェクトは、必要なモジュールを選んで `projects.tf` に追加して作る。GitHub と Cloudflare で別のモジュールに分けているので、GitHub だけで完結するプロジェクトは Cloudflare のリソースを持たない（[decisions](decisions.md#16-github-と-cloudflare-でモジュールを分ける)）。
+プロジェクトは、`projects.yaml` に追加して作る。`projects.tf` がそれを読み、必要なモジュールに渡す。GitHub と Cloudflare で別のモジュールに分けているので、GitHub だけで完結するプロジェクトは Cloudflare のリソースを持たない（[decisions](decisions.md#16-github-と-cloudflare-でモジュールを分ける)）。
 
 | モジュール | 作るもの | 使うプロジェクト |
 | --- | --- | --- |
 | `modules/github-repository` | リポジトリ、ブランチ保護、Environment と、その Secrets / Variables | ほぼすべて |
 | `modules/cloudflare-project` | tfstate 用バケット、プロジェクト用の鍵（tfstate 用の R2 キー、用途ごとの Cloudflare API トークン、アプリ用バケットの R2 キー） | Cloudflare を使うものだけ |
 
-`cloudflare-project` は鍵を作るだけで、GitHub には書き込まない。発行した鍵は output の `environment_secrets`（と `environment_variables`）で返すので、root で `github-repository` に渡して Environment に書き込む。
+`cloudflare-project` は鍵を作るだけで、GitHub には書き込まない。`projects.tf` が、同じプロジェクトの `github-repository` にだけ鍵を渡し、Environment に書き込む。
 
-```hcl
-module "example_app_github" {
-  source      = "./modules/github-repository"
-  name        = "example-app"
-  description = "..."
+```yaml
+# projects.yaml
+projects:
+  example-app:
+    github:
+      description: "..."
+      required_status_checks: [check] # CI があるなら必ず書く
+      access_owner_policy: true # 共有の Access ポリシーの ID が必要なときだけ
+    cloudflare:
+      # Cloudflare API トークン（名前 => 権限。権限グループの名前で書く）。
+      # 用途ごとに分け、それぞれ必要な権限だけを付ける。Environment に <NAME>_CLOUDFLARE_API_TOKEN として書き込まれる
+      api_tokens:
+        terraform:
+          account: ["D1 Write"]
+        deploy:
+          account: ["Workers Scripts Write"]
+          zones:
+            example.com: ["Zone Read", "DNS Write", "Workers Routes Write"]
+      # アプリ用バケット専用の R2 キー（名前 => 設定）。Environment に <NAME>_R2_* として書き込まれる
+      r2_keys:
+        backup: { bucket: example-app-data, access: write }
+      # トークンは無期限。作り直すときに上げる
+      token_rotation: 0
 
-  environment_secrets   = module.example_app_cloudflare.environment_secrets
-  environment_variables = merge(module.example_app_cloudflare.environment_variables, {
-    ACCESS_OWNER_POLICY_ID = cloudflare_zero_trust_access_policy.owner.id # 必要なときだけ
-  })
-}
-
-module "example_app_cloudflare" {
-  source                = "./modules/cloudflare-project"
-  name                  = "example-app"
-  cloudflare_account_id = var.cloudflare_account_id
-
-  # Cloudflare API トークン（名前 => 権限。権限グループの名前で書く）。
-  # 用途ごとに分け、それぞれ必要な権限だけを付ける。Environment に <NAME>_CLOUDFLARE_API_TOKEN として書き込まれる
-  api_tokens = {
-    terraform = { account = ["D1 Write"] }
-    deploy = {
-      account = ["Workers Scripts Write"]
-      zones   = { "example.com" = ["Zone Read", "DNS Write", "Workers Routes Write"] }
-    }
-  }
-
-  # アプリ用バケット専用の R2 キー（名前 => 設定）。Environment に <NAME>_R2_* として書き込まれる
-  r2_keys = {
-    backup = { bucket = "example-app-data", access = "write" }
-  }
-
-  # トークンは無期限。作り直すときに上げる
-  token_rotation = 0
-}
-
-# GitHub だけで完結するプロジェクト
-module "example_cli_github" {
-  source      = "./modules/github-repository"
-  name        = "example-cli"
-  description = "..."
-}
+  # GitHub だけで完結するプロジェクト
+  example-cli:
+    github:
+      description: "..."
 ```
 
-- module のラベルは `<project>_github` / `<project>_cloudflare` にする。
-- `cloudflare-project` の output は、同じプロジェクトの `github-repository` にだけ渡す（ほかのプロジェクトに渡さない）。
+- プロジェクト名がリポジトリ名になり、バケットやトークンの名前の接頭辞にもなる。
+- 使える項目と、人の確認なしで付けられる権限は `scripts/guard.py` で決めている（[workflow](workflow.md#自動で通す変更)）。
 - 鍵は、リポジトリ全体の Actions Secrets ではなく、Environment（既定の名前は `production`）に書き込む。Environment は main ブランチのワークフローからしか使えないようにするので、PR のブランチや AI が push したブランチのワークフローからは鍵を読めない。
 - `cloudflare-project` から Environment に書き込まれる Secrets と Variables:
 

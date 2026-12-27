@@ -2,10 +2,36 @@
 
 手元で terraform を実行せず、すべて GitHub Actions で行う。
 
-## 流れ
+変更は「自動で通す変更」と「人が確認する変更」に分かれる。経緯は [decisions](decisions.md#19-projectsyaml-だけの変更は人の確認なしで通す)。
+
+## 自動で通す変更
+
+次の条件をすべて満たす PR は、人の確認なしでマージしてよい。
+
+- 変更したファイルが `projects.yaml` だけで、最新の main を取り込んでいる
+- `projects.yaml` の内容が、決めた範囲に収まっている（`scripts/guard.py`）
+  - 知らない項目がない
+  - トークンの権限とゾーンが、`scripts/guard.py` の一覧にある
+  - R2 キーのバケットが、そのプロジェクトのアプリ用バケットである
+  - 既存のプロジェクトの公開範囲を変えない、必須の CI を減らさない
+- plan に、削除・作り直しが含まれない
+
+判定の流れ:
+
+1. PR を作ると check が動く。成功すると、`.github/workflows/plan.yml` の `guard-*` のジョブが続けて動く（`workflow_run` トリガー）。
+2. 条件を満たせば commit status `guard` が `success`、満たさなければ `pending` になる。理由は status の説明と、リンク先の実行結果に出る。
+3. `check` と `guard` が両方成功したら、PR を作った AI がマージする。main への push で apply が動く。
+
+鍵を使う前に人が見なくてもよいのは、PR のコードをいっさい動かさないため。`guard-*` のジョブは main にあるワークフローと Terraform のコードを使い、PR からは `projects.yaml`（ただのデータ）だけを取り込む。
+
+`scripts/guard.py` の一覧に権限を足すのは、人が確認する変更になる。
+
+## 人が確認する変更
+
+自動で通す条件を満たさない PR はすべてこちら。`guard` は `pending` のままなので、確認が済んだら自分が ruleset をバイパスしてマージする。
 
 1. **AI がコードを書いて PR を作る**
-   - AI は自分とは別のアカウント（自作の AI 用 GitHub App）で動かす。権限は push、PR と Issue の作成・コメント、CI の結果の読み取りだけ。詳しくは [AI の動かし方](#ai-の動かし方)。
+   - どの AI を使ってもよい。詳しくは [AI の動かし方](#ai-の動かし方)。
    - PR を作ると、check のワークフロー（`.github/workflows/check.yml`）が `terraform fmt`、`terraform init -backend=false -lockfile=readonly`、`terraform validate`、`tflint`（ルールは `.tflint.hcl`）を実行する。state や API には触らないので、Secrets も Environment も使わない。
 2. **自分が差分を確認する**
    - 特に [plan 前に確認すること](#plan-前に確認すること) を見る。
@@ -18,28 +44,24 @@
 4. **plan の結果を確認する**
    - 結果は PR にコメントされる。`destroy` や `replace` が出ていたら、必ず理由を確認する。
    - `/plan` から時間が経った場合や、別の PR を先にマージした場合は、マージ前にもう一度 `/plan` して、最新の状態で確認する（理由は [apply に承認ステップを設けない理由](#apply-に承認ステップを設けない理由)）。
-5. **自分が承認してマージする**
-   - main は保護されていて、マージには自分の承認が必要。AI は自分で作った PR を承認できない。
+5. **自分がマージする**
+   - `guard` が `pending` なので、管理者のバイパスを使ってマージする。AI にはバイパスでのマージをさせない（AGENTS.md）。
 6. **main への push で apply**
    - apply ジョブは Environment `platform-apply` の Secrets を使う。apply には実行前の承認ステップを設けていないので、マージするとすぐに動く（理由は [apply に承認ステップを設けない理由](#apply-に承認ステップを設けない理由)）。
    - apply は改めて plan してから実行する。マージ前の `/plan` で、最新の状態の plan を確認しておく。
 
 ## AI の動かし方
 
-`/plan` の関門とマージの承認は、「AI が自分とは別のアカウントで、絞った権限で動く」ことを前提にしている。AI が本人名義で動くと、AI が自分で `/plan` とコメントでき、ブランチ保護や Environments も変えられてしまう。
+| 動かし方 | GitHub 上の名義 |
+| --- | --- |
+| web 版の Claude Code、claude.ai のチャット（公式の Claude GitHub App 経由） | 本人 |
+| ターミナルの Claude Code（手元の `gh` や git の認証のまま） | 本人 |
+| ターミナルの Claude Code（Docker Sandboxes の中）＋自作 App のトークン | 自作 App の bot |
 
-| 動かし方 | GitHub 上の名義 | platform で使うか |
-| --- | --- | --- |
-| ターミナルの Claude Code（Docker Sandboxes の中）＋自作 App のトークン | 自作 App の bot | **使う** |
-| ターミナルの Claude Code（手元の `gh` や git の認証のまま） | 本人 | 使わない |
-| web 版の Claude Code、claude.ai のチャット（公式の Claude GitHub App 経由） | 本人 | 使わない |
-
-- platform の作業は、Docker Sandboxes の中で、自作 App のトークンだけを渡した Claude Code で行う。トークンは sandbox のプロキシがホスト側で注入するので、Claude 自身はトークンを見ない。
-- 公式の Claude GitHub App のアクセス対象から platform リポジトリを外しておく。web 版の Claude Code が platform に push できないようにするため。
-- 他の個人プロジェクトでは、web 版を含めてどの動かし方でもよい。
-- コミット一覧で作成者が「claude」と表示されても、それはコミットに書かれたメールアドレスから表示されているだけで、push や PR 作成の名義とは関係ない。名義は push や PR の actor で確認する。
-
-経緯は [decisions](decisions.md#12-ai-は自作の-github-app-で動かしweb-版の-claude-code-は-platform-で使わない)。
+- 普段は web 版（クラウド）を使う。platform でも使ってよい。
+- 本人名義で動く AI は、仕組みの上では `/plan` とコメントすることも、ruleset をバイパスしてマージすることもできる。**人が確認する変更で AI を止めているのは、仕組みではなく AGENTS.md のルール**。強い鍵に届く場所なので、この弱さは受け入れたリスクとして覚えておく（[decisions](decisions.md#19-projectsyaml-だけの変更は人の確認なしで通す)）。
+- 確実に分けたい作業では、Docker Sandboxes の中で自作 App のトークンだけを渡して動かす。自作 App はバイパスも `/plan` もできない。
+- コミット一覧で作成者が「claude」と表示されても、push や PR 作成の名義とは関係ない。名義は push や PR の actor で確認する。
 
 ## plan に承認ステップを設けない理由
 
@@ -56,7 +78,7 @@
 以前は `platform-apply` に required reviewers（自分）を設定していたが、外した。
 
 - Environment の承認はジョブが始まる前に求められるので、承認の時点では、実際に適用される plan を見られない。見ないまま押すだけの確認になっていた。
-- main への変更は PR 経由でしか入らず、マージ前に `/plan` で確認している。承認が防いでいたものは少ない。
+- main への変更は PR 経由でしか入らず、マージ前に `guard` か `/plan` で確認している。承認が防いでいたものは少ない。
 
 代わりに、`/plan` から時間が経った場合や、別の PR を先にマージした場合は、マージ前にもう一度 `/plan` して、最新の状態で確認する。
 
@@ -76,7 +98,7 @@ plan は PR のコードをある程度実行する（外部コマンドを実�
 
 | Environment | required reviewers | 使えるブランチ |
 | --- | --- | --- |
-| `platform-plan` | なし | main のみ（`issue_comment` は main で動くので問題ない） |
+| `platform-plan` | なし | main のみ（`issue_comment` と `workflow_run` は main で動くので問題ない） |
 | `platform-apply` | なし | main のみ |
 
 この設定は platform 自身では管理せず、手動で行う。
