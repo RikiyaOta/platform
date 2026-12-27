@@ -83,3 +83,13 @@ projects:
       description: "RikiyaOtaのホームページ"
       homepage_url: "https://rikiyaota.kyoto"
       required_status_checks: ["Pinact, Typecheck, Test & Bundle"] # ci.yml のジョブ（name で指定したもの）
+
+  guard-test:
+    github:
+      description: "guard の動作確認"
+      required_status_checks: [check]
+      access_owner_policy: true
+    cloudflare:
+      api_tokens:
+        deploy:
+          account: ["Workers Scripts Write"]
