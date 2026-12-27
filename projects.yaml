@@ -106,9 +106,7 @@ projects:
         terraform:
           account: ["Workers R2 Storage Write"] # アプリ用バケット contents-data の作成と独自ドメインの割り当て（decisions 10）
           zones:
-            rikiyaota.kyoto:
-              - "Zone Read"
-              - "DNS Write" # バケットの独自ドメイン（contents.rikiyaota.kyoto）
+            rikiyaota.kyoto: ["Zone Read"] # 独自ドメイン（contents.rikiyaota.kyoto）の割り当てに使うゾーン ID を調べる
 
   # デプロイ用のトークンは、今のところリポジトリの Actions Secrets に手動で置いたものを使っている
   homepage:
