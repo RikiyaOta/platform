@@ -82,9 +82,13 @@ projects:
       description: "チーム会議の進行と議事録づくりを助けるWebアプリ。データはブラウザ内だけに保存する。"
       homepage_url: "https://meeting-board.rikiyaota.kyoto"
       required_status_checks: [check, e2e]
+      access_owner_policy: true # meeting-board の Access アプリケーションが参照する
     cloudflare:
       api_tokens:
-        # deploy.yml の wrangler deploy だけで使う（静的サイトだけなので、Terraform 用のトークンは要らない）
+        # Terraform の apply だけで使う（meeting-board の Terraform は Access アプリケーションだけを管理する）
+        terraform:
+          account: ["Access: Apps Write"]
+        # deploy.yml の wrangler deploy だけで使う
         deploy:
           account: ["Workers Scripts Write"]
           zones:
