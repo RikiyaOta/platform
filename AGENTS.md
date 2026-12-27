@@ -34,7 +34,8 @@ AI は本人名義で動くことがあり、仕組みの上ではどの PR も�
 
 - **ツールは mise で管理する。** バージョンは `mise.toml` で固定し、変えたら `mise lock --platform linux-x64` で `mise.lock` を更新する。
 - **公開から 3 日たっていないバージョンは選ばない。** ツールは `mise.toml` の `minimum_release_age` で mise が弾く。action は `gh actions-lock` が新しいタグに注意（`fresh-tag`）を出すだけで止めないので、リリース日を自分で確かめる。
-- **action を追加・変更したら `gh actions-lock` を実行して、`.github/workflows/actions.lock` を更新する。** ワークフローには action をタグで書き、コミット SHA は書かない。ただし AI は `.github/` を push できないので、変更はコミットまでにして、push は本人に依頼する。
+- **action を追加・変更したら `gh actions-lock` を実行して、`.github/workflows/actions.lock` を更新する。** ワークフローには action をタグで書き、コミット SHA は書かない。`gh actions-lock` を実行できない環境では、手で書き換えずに、本人に実行を頼む。
+- **`.github/workflows/` を push できるかは、動かし方で変わる。** 公式の Claude GitHub App 経由（web 版の Claude Code など）なら push できるので、自分で push して PR を作る。自作の AI 用 App は Workflows 権限がなく拒否されるので、変更はコミットまでにして、push は本人に依頼する。どちらの場合も、platform のワークフローの変更は本人が確認してマージする。
 
 ## PR の書き方
 
