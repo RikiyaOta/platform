@@ -58,6 +58,9 @@ module "kaidoki_github" {
   description = "近所のスーパーのチラシを解析して自分用オススメ情報を教えるシステム。"
   visibility  = "public"
 
+  # ci.yml のジョブ
+  required_status_checks = ["check", "actions-lock"]
+
   environment_secrets = module.kaidoki_cloudflare.environment_secrets
   environment_variables = merge(module.kaidoki_cloudflare.environment_variables, {
     # kaidoki の Access アプリケーションが参照する共有ポリシー（access.tf）
@@ -108,6 +111,9 @@ module "nostr_backup_github" {
   name        = "nostr-backup"
   description = "Nostr の自分のイベントを外部リレーから R2 にバックアップする"
   visibility  = "public"
+
+  # ci.yml のジョブ
+  required_status_checks = ["rust", "terraform"]
 
   environment_secrets   = module.nostr_backup_cloudflare.environment_secrets
   environment_variables = module.nostr_backup_cloudflare.environment_variables

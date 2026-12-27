@@ -31,7 +31,7 @@ variable "visibility" {
 }
 
 variable "required_status_checks" {
-  description = "main へのマージ前に成功が必要な、GitHub Actions のジョブ名（チェック名）。例: [\"check\"]"
+  description = "main へのマージ前に成功が必要な、GitHub Actions のジョブ名（チェック名）。例: [\"check\"]。承認は要らない設定なので、CI があるプロジェクトでは必ず指定する"
   type        = list(string)
   default     = []
 
