@@ -22,7 +22,7 @@ projects:
       api_tokens:
         # Terraform の plan / apply だけで使う（rss-news-site の Terraform は D1 だけを管理している）
         terraform:
-          account: ["D1 Write"]
+          account: ["D1 Write", "Queues Write"]
         # deploy.yml だけで使う（D1 の migrations と wrangler deploy）
         deploy:
           account:
