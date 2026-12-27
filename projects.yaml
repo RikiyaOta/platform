@@ -96,6 +96,20 @@ projects:
               - "DNS Write"
               - "Workers Routes Write" # wrangler.jsonc の独自ドメイン（meeting-board.rikiyaota.kyoto）
 
+  contents:
+    github:
+      description: "画像などの静的コンテンツを R2 から配信するためのインフラ。RikiyaOtaの個人利用。"
+      required_status_checks: [terraform]
+    cloudflare:
+      api_tokens:
+        # Terraform の plan / apply だけで使う
+        terraform:
+          account: ["Workers R2 Storage Write"] # アプリ用バケット contents-data の作成と独自ドメインの割り当て（decisions 10）
+          zones:
+            rikiyaota.kyoto:
+              - "Zone Read"
+              - "DNS Write" # バケットの独自ドメイン（contents.rikiyaota.kyoto）
+
   # デプロイ用のトークンは、今のところリポジトリの Actions Secrets に手動で置いたものを使っている
   homepage:
     github:
