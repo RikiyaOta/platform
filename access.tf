@@ -12,3 +12,4 @@ resource "cloudflare_zero_trust_access_policy" "owner" {
     email = { email = var.access_owner_email }
   }]
 }
+# test
