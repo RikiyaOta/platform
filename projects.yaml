@@ -18,6 +18,7 @@ projects:
       description: "RSS で収集した記事をニュースサイトのようにまとめる個人用サイト。RikiyaOtaの個人利用を公開しているだけ。"
       required_status_checks: [check, e2e]
     cloudflare:
+      token_rotation: 1
       # D1 の権限はデータベースごとに絞れず、アカウント内のすべての D1 に効く
       api_tokens:
         # Terraform の plan / apply だけで使う（rss-news-site の Terraform は D1 だけを管理している）
