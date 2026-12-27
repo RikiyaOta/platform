@@ -19,11 +19,24 @@
 
 ## 変更の流れ
 
+変更は2種類に分かれる。どちらになるかは、CI が commit status `guard` で示す。
+
+**自動で通す変更**（`projects.yaml` だけの変更で、削除・作り直し・一覧にない権限がないもの）
+
+```
+AI が projects.yaml を書き換えて PR を作成
+  → check と guard が成功
+  → AI がマージ
+  → main への push で apply のワークフロー（.github/workflows/apply.yml）が動く
+```
+
+**人が確認する変更**（それ以外すべて）
+
 ```
 AI がコードを書いて PR を作成
   → 自分が差分を確認して `/plan` とコメント
   → plan のワークフロー（.github/workflows/plan.yml）が PR のコードで plan し、結果を PR にコメントする
-  → 自分が承認してマージ（`/plan` から時間が経ったり、別の PR を先にマージしたりした場合は、もう一度 `/plan` する）
+  → 自分がマージ（`/plan` から時間が経ったり、別の PR を先にマージしたりした場合は、もう一度 `/plan` する）
   → main への push で apply のワークフロー（.github/workflows/apply.yml）が動く
 ```
 

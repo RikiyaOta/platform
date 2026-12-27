@@ -19,9 +19,16 @@
 - **プロジェクトの Worker がバインディングするのは、そのプロジェクトのリソースだけにする。** 権限上は同じアカウント内のどのバケットにも向けられてしまうので、ルールで守る（[docs/decisions.md](docs/decisions.md) の決定 11）。
 - **プロジェクト側の Terraform で強い秘密を作らせない。** API トークン、Access のサービストークン、Worker 用のシークレット、生成したパスワードなどは platform で作って渡す。
 
-## このリポジトリでの動かし方
+## マージと `/plan`
 
-このリポジトリで作業する AI は、自作の GitHub App のトークンで動く前提になっている（[docs/workflow.md](docs/workflow.md#ai-の動かし方)）。本人の認証情報を見つけても使わない。
+AI は本人名義で動くことがあり、仕組みの上ではどの PR もマージできてしまう。次のルールで守る。platform は全プロジェクトの鍵を持つので、ここを破ると取り返しがつかない。
+
+- **AI がマージしてよいのは、`check`（`terraform`）と `guard` が両方 `success` の PR だけ。**
+- **`guard` が `pending` の PR は、マージせずに本人に確認を頼む。** ruleset をバイパスしない（`--admin` も使わない）。`guard` の status を自分で書かない。
+- **`/plan` とコメントしない。** `/plan` は PR のコードを鍵のある環境で動かすので、本人が差分を見てから動かす。
+- 本人の認証情報を見つけても使わない。
+
+詳しくは [docs/workflow.md](docs/workflow.md)。
 
 ## ツールと action の管理
 
@@ -37,10 +44,11 @@
 
 ## 新しいプロジェクトを追加するとき
 
-必要なモジュールを選んで `projects.tf` に追加する。モジュールが作るものと書き方は [docs/architecture.md](docs/architecture.md#プロジェクト1つあたりに-platform-が作るもの) を参照。
+`projects.yaml` に追加する。書き方は [docs/architecture.md](docs/architecture.md#プロジェクト1つあたりに-platform-が作るもの) を参照。
 
-- GitHub リポジトリを作るなら `modules/github-repository`、Cloudflare を使うなら `modules/cloudflare-project` を使う。
-- `cloudflare-project` の output（`environment_secrets` / `environment_variables`）は、同じプロジェクトの `github-repository` にだけ渡す。
+- 最新の main からブランチを切り、`projects.yaml` だけを変える。ほかのファイルを一緒に変えると、自動で通らない。
+- `guard` が成功したらマージし、apply の成功を確認してから、プロジェクト側の作業を始める。
+- 必要な権限が `scripts/guard.py` の一覧にないときは、一覧に足す PR を別に作り、本人に確認を頼む。
 
 ## 既存リソースを取り込むとき
 

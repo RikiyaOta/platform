@@ -3,6 +3,7 @@
 # - terraform init -backend=false -lockfile=readonly: .terraform.lock.hcl が設定と合っているか
 # - terraform validate: 設定として正しいか
 # - tflint: fmt と validate では拾えない問題（使っていない宣言、バージョン指定の漏れ、命名など）。ルールは .tflint.hcl
+# - guard のテスト: 自動で通してよいかの判定（scripts/guard.py）が正しく動くか。今の projects.yaml が条件に合っているか
 # state や API には触らないので、Secrets も Environment も使わない。
 name: check
 
@@ -46,3 +47,9 @@ jobs:
       # 組み込みの Terraform 用ルールだけを使うので、tflint --init は要らない
       - name: tflint
         run: tflint --recursive --config "${GITHUB_WORKSPACE}/.tflint.hcl" --format compact --no-color
+
+      - name: guard のテスト
+        run: |
+          python3 -m unittest discover -s scripts
+          scripts/projects-json projects.yaml > "${RUNNER_TEMP}/projects.json"
+          python3 scripts/guard.py policy "${RUNNER_TEMP}/projects.json" "${RUNNER_TEMP}/projects.json"

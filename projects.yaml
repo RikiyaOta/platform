@@ -1,0 +1,85 @@
+# プロジェクトの一覧。ここに足すと、リポジトリ・tfstate 用バケット・鍵が作られる（docs/architecture.md）。
+#
+# このファイルだけを変える PR は、条件を満たせば人の確認なしでマージできる（docs/workflow.md の「自動で通す変更」）。
+# 書ける項目と権限は scripts/guard.py で決めている。
+#
+# github（必須）:
+#   description, homepage_url, visibility（既定は public）
+#   required_status_checks: マージ前に成功が必要な CI のジョブ名。CI があるなら必ず書く
+#   access_owner_policy:    true なら、共有の Access ポリシー（access.tf）の ID を ACCESS_OWNER_POLICY_ID で渡す
+# cloudflare（使うプロジェクトだけ）:
+#   api_tokens:     トークンの名前 => 権限。用途ごとに分け、必要な権限だけを付ける
+#   r2_keys:        アプリ用バケット専用の R2 キー
+#   token_rotation: 鍵をすべて作り直すときに上げる（作り直しなので、人の確認が要る）
+
+projects:
+  rss-news-site:
+    github:
+      description: "RSS で収集した記事をニュースサイトのようにまとめる個人用サイト。RikiyaOtaの個人利用を公開しているだけ。"
+      required_status_checks: [check, e2e]
+    cloudflare:
+      # D1 の権限はデータベースごとに絞れず、アカウント内のすべての D1 に効く
+      api_tokens:
+        # Terraform の plan / apply だけで使う（rss-news-site の Terraform は D1 だけを管理している）
+        terraform:
+          account: ["D1 Write"]
+        # deploy.yml だけで使う（D1 の migrations と wrangler deploy）
+        deploy:
+          account:
+            - "Workers Scripts Write"
+            - "D1 Write" # wrangler d1 migrations apply
+          zones:
+            rikiyaota.kyoto:
+              - "DNS Write"
+              - "Workers Routes Write" # wrangler.jsonc の独自ドメイン（rss-news.rikiyaota.kyoto）
+        # 記事の収集（fetch-and-score-pipeline.yml）と再スコア（rescore-articles.yml）だけで使う。
+        # 外部の依存（npm）が定期的に動くジョブなので、D1 の読み書きだけにする
+        pipeline:
+          account: ["D1 Write"]
+
+  kaidoki:
+    github:
+      description: "近所のスーパーのチラシを解析して自分用オススメ情報を教えるシステム。"
+      required_status_checks: [check, actions-lock]
+      access_owner_policy: true # kaidoki の Access アプリケーションが参照する
+    cloudflare:
+      api_tokens:
+        # Terraform の plan / apply だけで使う
+        terraform:
+          account:
+            - "Access: Apps Write" # Access アプリケーション（ポリシーは書き換えられない。共有ポリシーを守るため）
+            - "Workers Scripts Write" # 独自ドメインの割り当て
+            - "Workers R2 Storage Write" # アプリ用バケット kaidoki-data の作成（decisions 10）
+          zones:
+            rikiyaota.kyoto:
+              - "Zone Read"
+              - "DNS Write"
+              - "Workers Routes Write" # 独自ドメイン
+        # deploy.yml の wrangler deploy だけで使う。外部の依存（npm）が動くジョブなので、Terraform 用の強い権限は渡さない（decisions 17）。
+        # wrangler.jsonc にルートや独自ドメインがないので、ゾーンの権限は要らない
+        deploy:
+          account: ["Workers Scripts Write"]
+      r2_keys:
+        # deploy.yml が site-data.json を取るときに使う（読み取りだけ）。
+        # アカウント全体に効く R2 の権限をデプロイのジョブに渡さないため（decisions 15）
+        deploy: { bucket: kaidoki-data, access: read }
+
+  nostr-backup:
+    github:
+      description: "Nostr の自分のイベントを外部リレーから R2 にバックアップする"
+      required_status_checks: [rust, terraform]
+    cloudflare:
+      api_tokens:
+        # nostr-backup の CI（Terraform だけ）で使う。日次処理には渡さない
+        terraform:
+          account: ["Workers R2 Storage Write"] # アプリ用バケット nostr-backup-data の作成（decisions 10）
+      r2_keys:
+        # 日次のバックアップ処理（backup.yml / sweep.yml）だけが使う
+        backup: { bucket: nostr-backup-data, access: write }
+
+  # デプロイ用のトークンは、今のところリポジトリの Actions Secrets に手動で置いたものを使っている
+  homepage:
+    github:
+      description: "RikiyaOtaのホームページ"
+      homepage_url: "https://rikiyaota.kyoto"
+      required_status_checks: ["Pinact, Typecheck, Test & Bundle"] # ci.yml のジョブ（name で指定したもの）

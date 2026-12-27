@@ -1,17 +1,26 @@
 # PR に `/plan` とコメントすると、PR の head のコミットで terraform plan を実行し、結果を PR にコメントする。
 # issue_comment トリガーは main にあるこのファイルを実行するので、PR でこのファイルを書き換えても影響しない。
+#
+# もう1つ、check が成功した PR を自動で調べ、人の確認なしで通してよいかを commit status `guard` に書く（guard-* のジョブ）。
+# - 通してよい（projects.yaml だけの変更で、条件をすべて満たす）: success
+# - 人の確認が必要: pending
+# workflow_run トリガーも main にあるこのファイルを実行する。guard-* のジョブは PR のコードを動かさず、
+# main のコードに PR の projects.yaml（ただのデータ）だけを当てて plan する。
 # 流れと守り方は docs/workflow.md を参照。
 name: plan
 
 on:
   issue_comment:
     types: [created]
+  workflow_run:
+    workflows: [check]
+    types: [completed]
 
 # ジョブごとに必要な権限だけを付ける
 permissions: {}
 
 concurrency:
-  group: plan-${{ github.event.issue.number }}
+  group: plan-${{ github.event.issue.number || github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
@@ -192,3 +201,138 @@ jobs:
             fi
           } > "${body}"
           gh pr comment "${PR_NUMBER}" --repo "${REPO}" --body-file "${body}"
+
+  # projects.yaml だけの変更かを調べる。鍵は使わない
+  guard-changes:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.changes.outputs.ok }}
+      reason: ${{ steps.changes.outputs.reason }}
+    steps:
+      # ref を指定しないので、main を取ってくる
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 変更されたファイルを調べる
+        id: changes
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch --quiet origin "${HEAD_SHA}"
+          if reason="$(python3 scripts/guard.py changes HEAD "${HEAD_SHA}")"; then
+            echo "ok=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "ok=false" >> "${GITHUB_OUTPUT}"
+            echo "reason=$(head -n 1 <<<"${reason}")" >> "${GITHUB_OUTPUT}"
+          fi
+
+  # main のコードに PR の projects.yaml を当てて plan し、結果を調べる
+  guard-plan:
+    needs: guard-changes
+    if: needs.guard-changes.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    environment: platform-plan
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.policy.outputs.ok == 'true' && steps.plan.outputs.ok == 'true' }}
+      report: ${{ steps.policy.outputs.report || steps.plan.outputs.report }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@v5.5.0
+        with:
+          cache: false
+
+      # 鍵を使う前に、書かれている内容を調べる
+      - name: projects.yaml の内容を調べる
+        id: policy
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch --quiet origin "${HEAD_SHA}"
+          # 前のジョブのあとに main が進んでいたら、ここで止まる
+          python3 scripts/guard.py changes HEAD "${HEAD_SHA}"
+          git show "${HEAD_SHA}:projects.yaml" > "${RUNNER_TEMP}/new.yaml"
+          scripts/projects-json projects.yaml > "${RUNNER_TEMP}/old.json"
+          scripts/projects-json "${RUNNER_TEMP}/new.yaml" > "${RUNNER_TEMP}/new.json"
+          if report="$(python3 scripts/guard.py policy "${RUNNER_TEMP}/old.json" "${RUNNER_TEMP}/new.json")"; then
+            echo "ok=true" >> "${GITHUB_OUTPUT}"
+            cp "${RUNNER_TEMP}/new.yaml" projects.yaml
+          else
+            delimiter="EOF_$(openssl rand -hex 16)"
+            { echo "report<<${delimiter}"; head -n 30 <<<"${report}"; echo "${delimiter}"; } >> "${GITHUB_OUTPUT}"
+          fi
+
+      # plan のファイルには秘密が入るので、アップロードしない。結果は名前と動作だけを出す
+      - name: plan の結果を調べる
+        id: plan
+        if: steps.policy.outputs.ok == 'true'
+        env:
+          TF_IN_AUTOMATION: "1"
+          AWS_ACCESS_KEY_ID: ${{ secrets.TFSTATE_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TFSTATE_R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: https://${{ vars.PLATFORM_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          CLOUDFLARE_API_TOKEN: ${{ secrets.TERRAFORM_CLOUDFLARE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GH_READ_TOKEN }}
+          TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_access_owner_email: ${{ secrets.ACCESS_OWNER_EMAIL }}
+        run: |
+          terraform init -input=false -lockfile=readonly -no-color
+          terraform plan -lock=false -input=false -no-color -out="${RUNNER_TEMP}/guard.tfplan"
+          terraform show -json "${RUNNER_TEMP}/guard.tfplan" > "${RUNNER_TEMP}/plan.json"
+          if report="$(python3 scripts/guard.py plan "${RUNNER_TEMP}/plan.json")"; then
+            echo "ok=true" >> "${GITHUB_OUTPUT}"
+          else
+            delimiter="EOF_$(openssl rand -hex 16)"
+            { echo "report<<${delimiter}"; head -n 30 <<<"${report}"; echo "${delimiter}"; } >> "${GITHUB_OUTPUT}"
+          fi
+
+  # 結果を commit status に書く。途中で失敗したときも pending にして、自動では通さない
+  guard:
+    needs: [guard-changes, guard-plan]
+    if: always() && needs.guard-changes.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: commit status を書く
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CHANGES_OK: ${{ needs.guard-changes.outputs.ok }}
+          REASON: ${{ needs.guard-changes.outputs.reason }}
+          PLAN_RESULT: ${{ needs.guard-plan.result }}
+          PLAN_OK: ${{ needs.guard-plan.outputs.ok }}
+          REPORT: ${{ needs.guard-plan.outputs.report }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state="pending"
+          if [ "${CHANGES_OK}" = "true" ] && [ "${PLAN_RESULT}" = "success" ] && [ "${PLAN_OK}" = "true" ]; then
+            state="success"
+            description="自動で通してよい変更"
+          elif [ -n "${REASON}" ]; then
+            description="人の確認が必要: ${REASON}"
+          elif [ -n "${REPORT}" ]; then
+            description="人の確認が必要: $(head -n 1 <<<"${REPORT}")"
+          else
+            description="人の確認が必要: 判定の途中で失敗した（ログを見る）"
+          fi
+          printf '%s\n%s\n' "${description}" "${REPORT}" >> "${GITHUB_STEP_SUMMARY}"
+          # description は 140 文字まで
+          gh api "repos/${REPO}/statuses/${HEAD_SHA}" \
+            -f state="${state}" -f context="guard" -f target_url="${RUN_URL}" \
+            -f description="${description:0:140}"

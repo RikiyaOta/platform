@@ -1,5 +1,5 @@
 # main への push で terraform apply を実行する。
-# Environment `platform-apply` には required reviewers を設定しているので、承認するまでジョブは動かない。
+# 承認ステップはなく、マージするとすぐに動く（docs/workflow.md）。
 # 流れは docs/workflow.md を参照。
 name: apply
 
@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "**.tf"
+      - projects.yaml
       - .terraform.lock.hcl
       - "**/.terraform.lock.hcl"
       - mise.toml

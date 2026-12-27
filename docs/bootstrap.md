@@ -8,7 +8,10 @@ Terraform を動かすための前提は、Terraform では作れないので最
 - [ ] シークレットスキャンと push protection を有効にする
 - [ ] main のブランチ保護（ruleset）を設定する
   - 直接 push を禁止し、PR を必須にする
-  - マージには1件以上の承認を必須にする
+  - 必須の承認は0件にする
+  - 必須の status check に `terraform`（check のジョブ）と `guard` を加える。どちらも source は GitHub Actions にする
+  - 「Require branches to be up to date before merging」を有効にする（判定したときの main とマージするときの main を揃えるため）
+  - バイパスは Repository admin だけを「For pull requests only」で加える（人が確認する変更をマージするため）
 - [ ] AI 用の GitHub App を自作する（Settings → Developer settings → GitHub Apps → New GitHub App）
   - Webhook: 無効にする
   - Repository permissions: 次のものだけを付ける。Metadata（Read-only）は自動で付く
@@ -22,7 +25,7 @@ Terraform を動かすための前提は、Terraform では作れないので最
 - [ ] 自作 App の秘密鍵（`.pem`）を生成して Bitwarden に保存し、このリポジトリにインストールする
   - この App は platform 以外のプロジェクトでも使う（AI の sandbox に本人のトークンを渡さないため）。AI に作業させるリポジトリにも同じ App をインストールする
 - [ ] Docker Sandboxes の GitHub 認証に、自作 App のトークンを発行するコマンドを登録する（本人のトークン（`gh auth token`）は登録しない）
-- [ ] 公式の Claude GitHub App のアクセス対象から、このリポジトリを外す（[workflow](workflow.md#ai-の動かし方)）
+- [ ] 公式の Claude GitHub App のアクセス対象に、このリポジトリを加える（[workflow](workflow.md#ai-の動かし方)）
 - [ ] fine-grained PAT を2つ作る
   - `GH_ADMIN_TOKEN`: リポジトリの作成・管理、Environments・Secrets・Variables の書き込み
     - Repository access: All repositories（新しいリポジトリを作るため）
