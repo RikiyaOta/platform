@@ -27,7 +27,7 @@ ACCOUNT_PERMISSIONS = {
     "Workers Scripts Write",
 }
 ZONE_PERMISSIONS = {
-    "rikiyaota.kyoto": {"DNS Write", "Workers Routes Write", "Zone Read"},
+    "rikiyaota.kyoto": {"Cache Settings Write", "DNS Write", "Workers Routes Write", "Zone Read"},
 }
 
 GITHUB_KEYS = {
