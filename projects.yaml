@@ -99,7 +99,7 @@ projects:
   contents:
     github:
       description: "画像などの静的コンテンツを R2 から配信するためのインフラ。RikiyaOtaの個人利用。"
-      required_status_checks: [terraform]
+      required_status_checks: [terraform, check]
     cloudflare:
       api_tokens:
         # Terraform の plan / apply だけで使う
@@ -109,6 +109,12 @@ projects:
             rikiyaota.kyoto:
               - "Zone Read" # 独自ドメイン（contents.rikiyaota.kyoto）の割り当てに使うゾーン ID を調べる
               - "Cache Settings Write" # contents.rikiyaota.kyoto のキャッシュの時間（Cache Rules）
+        # deploy.yml の wrangler deploy だけで使う
+        deploy:
+          account: ["Workers Scripts Write"]
+          zones:
+            rikiyaota.kyoto:
+              - "Workers Routes Write" # upload Worker のルート（contents.rikiyaota.kyoto/api/*）
 
   # デプロイ用のトークンは、今のところリポジトリの Actions Secrets に手動で置いたものを使っている
   homepage:
