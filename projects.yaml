@@ -77,6 +77,20 @@ projects:
         # 日次のバックアップ処理（backup.yml / sweep.yml）だけが使う
         backup: { bucket: nostr-backup-data, access: write }
 
+  nostr-relay:
+    github:
+      description: "自分の Nostr イベントを保管する、自分専用リレー"
+      required_status_checks: [check]
+    cloudflare:
+      api_tokens:
+        # deploy.yml の wrangler deploy だけで使う
+        deploy:
+          account: ["Workers Scripts Write"]
+          zones:
+            rikiyaota.kyoto:
+              - "DNS Write"
+              - "Workers Routes Write" # 独自ドメイン（relay.rikiyaota.kyoto）
+
   meeting-board:
     github:
       description: "チーム会議の進行と議事録づくりを助けるWebアプリ。データはブラウザ内だけに保存する。"
